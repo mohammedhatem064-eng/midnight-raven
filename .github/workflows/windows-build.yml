@@ -3,12 +3,13 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    tags: ['v*']
     paths:
       - "lib/**"
       - "pubspec.yaml"
       - ".github/workflows/windows-build.yml"
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -28,10 +29,20 @@ jobs:
         run: flutter analyze
       - name: Build Windows release
         run: flutter build windows --release
+      - name: Package Windows app
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "Midnight-Raven-Windows.zip" -Force
       - name: Upload Windows app
         uses: actions/upload-artifact@v4
         with:
           name: Midnight-Raven-Windows
-          path: build/windows/x64/runner/Release/
+          path: Midnight-Raven-Windows.zip
           if-no-files-found: error
           retention-days: 30
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Midnight-Raven-Windows.zip
+          generate_release_notes: true
