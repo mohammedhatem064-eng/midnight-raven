@@ -6,6 +6,7 @@ on:
     tags: ['v*']
     paths:
       - "lib/**"
+      - "test/**"
       - "pubspec.yaml"
       - ".github/workflows/windows-build.yml"
 permissions:
