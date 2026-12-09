@@ -4,13 +4,33 @@ import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:screen_retriever/screen_retriever.dart';
+import 'package:window_manager/window_manager.dart';
 
-void main() => runApp(const MidnightRavenApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await windowManager.ensureInitialized();
+  const options = WindowOptions(
+    size: Size(330, 390),
+    center: true,
+    backgroundColor: Colors.transparent,
+    skipTaskbar: true,
+    titleBarStyle: TitleBarStyle.hidden,
+  );
+  await windowManager.waitUntilReadyToShow(options, () async {
+    await windowManager.setAsFrameless();
+    await windowManager.setBackgroundColor(Colors.transparent);
+    await windowManager.setAlwaysOnTop(true);
+    await windowManager.setSkipTaskbar(true);
+    await windowManager.show();
+  });
+  runApp(const MidnightRavenApp());
+}
 
 const ink = Color(0xFF080D18);
-const panel = Color(0xCC111A2B);
 const silver = Color(0xFFE7ECF5);
 const muted = Color(0xFF9AA8BD);
+const accent = Color(0xFF9EB4D2);
 
 class MidnightRavenApp extends StatelessWidget {
   const MidnightRavenApp({super.key});
@@ -19,347 +39,297 @@ class MidnightRavenApp extends StatelessWidget {
     title: 'Midnight Raven',
     debugShowCheckedModeBanner: false,
     theme: ThemeData.dark(useMaterial3: true).copyWith(
-      scaffoldBackgroundColor: ink,
-      colorScheme: const ColorScheme.dark(primary: silver, surface: panel),
-      textTheme: ThemeData.dark().textTheme.apply(
-        bodyColor: silver, displayColor: silver, fontFamily: 'Georgia'),
+      scaffoldBackgroundColor: Colors.transparent,
+      colorScheme: const ColorScheme.dark(primary: accent, surface: Color(0xF0111A2B)),
+      textTheme: ThemeData.dark().textTheme.apply(bodyColor: silver, displayColor: silver),
     ),
-    home: const RavenHome(),
+    home: const RavenPet(),
   );
 }
 
-class RavenHome extends StatefulWidget {
-  const RavenHome({super.key});
+class RavenPet extends StatefulWidget {
+  const RavenPet({super.key});
   @override
-  State<RavenHome> createState() => _RavenHomeState();
+  State<RavenPet> createState() => _RavenPetState();
 }
 
-class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
-  late final AnimationController _motion = AnimationController(
-    vsync: this, duration: const Duration(seconds: 18))..repeat();
-  late final AnimationController _audioPulse = AnimationController(
-    vsync: this, duration: const Duration(milliseconds: 720));
+class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
+  late final AnimationController _wing = AnimationController(
+    vsync: this, duration: const Duration(milliseconds: 650))..repeat(reverse: true);
+  late final AnimationController _float = AnimationController(
+    vsync: this, duration: const Duration(seconds: 3))..repeat(reverse: true);
   final AudioPlayer _player = AudioPlayer();
-  StreamSubscription<void>? _completeSub;
-  Offset _pointer = const Offset(.5, .5);
-  int _surah = 1;
-  int _surahRequest = 0;
-  bool _audioBusy = false;
+  Timer? _wanderTimer;
+  Offset _position = const Offset(80, 120);
+  Offset _direction = const Offset(1, .35);
+  Size _screen = const Size(1280, 800);
+  bool _panelOpen = false;
+  bool _moving = true;
   bool _loading = false;
   bool _playing = false;
-  bool _showAyat = true;
-  String? _error;
+  int _surah = 1;
+  int _request = 0;
   String _surahName = 'الفاتحة';
+  String? _error;
   List<String> _surahNames = [];
   List<String> _verses = [];
-  double _glow = .55;
+  StreamSubscription<void>? _complete;
 
   @override
   void initState() {
     super.initState();
-    _loadSurah(1);
+    _initializeRoaming();
     _loadSurahNames();
-    _completeSub = _player.onPlayerComplete.listen((_) {
-      _audioPulse.stop();
-      _audioPulse.value = 0;
+    _loadSurah(1);
+    _complete = _player.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playing = false);
     });
   }
 
-  Future<void> _loadSurahNames() async {
+  Future<void> _initializeRoaming() async {
     try {
-      final response = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah'));
-      if (response.statusCode != 200) return;
-      final root = jsonDecode(response.body) as Map<String, dynamic>;
-      final data = root['data'] as List<dynamic>;
-      if (!mounted) return;
-      setState(() {
-        _surahNames = data.map((item) =>
-          (item as Map<String, dynamic>)['name'] as String? ?? '').toList();
-      });
+      final display = await screenRetriever.getPrimaryDisplay();
+      final s = display.size;
+      _screen = Size(s.width, s.height);
+      _position = Offset(math.max(12, s.width - 390), math.max(40, s.height * .55));
+      await windowManager.setPosition(_position);
     } catch (_) {
-      // Keep the numbered fallback labels if the surah index is unavailable.
+      _screen = const Size(1280, 800);
     }
+    _wanderTimer = Timer.periodic(const Duration(milliseconds: 45), (_) => _wander());
   }
 
-  Future<void> _loadSurah(int number) async {
-    final request = ++_surahRequest;
-    if (mounted) setState(() { _loading = true; _error = null; _surah = number; _verses = []; });
+  void _wander() {
+    if (!mounted || _panelOpen || !_moving) return;
+    final maxX = math.max(0.0, _screen.width - 340);
+    final maxY = math.max(0.0, _screen.height - 400);
+    var next = _position + _direction * .95;
+    if (next.dx < 0 || next.dx > maxX) {
+      _direction = Offset(-_direction.dx, _direction.dy);
+      next = Offset(next.dx.clamp(0.0, maxX), next.dy);
+    }
+    if (next.dy < 0 || next.dy > maxY) {
+      _direction = Offset(_direction.dx, -_direction.dy);
+      next = Offset(next.dx, next.dy.clamp(0.0, maxY));
+    }
+    _position = next;
+    // Move the compact transparent window itself, so the raven remains above
+    // ordinary application windows instead of being confined to the desktop.
+    windowManager.setPosition(_position);
+  }
+
+  Future<void> _loadSurahNames() async {
     try {
-      final response = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah/$number'));
-      if (response.statusCode != 200) throw Exception('تعذر تحميل السورة');
-      final root = jsonDecode(response.body) as Map<String, dynamic>;
-      final data = root['data'] as Map<String, dynamic>;
-      final ayahs = data['ayahs'] as List<dynamic>;
-      if (!mounted || request != _surahRequest) return;
+      final r = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah'));
+      if (r.statusCode != 200) return;
+      final data = (jsonDecode(r.body) as Map<String, dynamic>)['data'] as List;
+      if (!mounted) return;
+      setState(() => _surahNames = data.map((e) => (e as Map<String, dynamic>)['name'] as String? ?? '').toList());
+    } catch (_) {}
+  }
+
+  Future<void> _loadSurah(int n) async {
+    final id = ++_request;
+    setState(() { _loading = true; _error = null; _verses = []; _surah = n; });
+    try {
+      final r = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah/$n'));
+      if (r.statusCode != 200) throw Exception();
+      final d = (jsonDecode(r.body) as Map<String, dynamic>)['data'] as Map<String, dynamic>;
+      if (!mounted || id != _request) return;
       setState(() {
-        _surahName = data['name'] as String? ?? 'سورة $number';
-        _verses = ayahs.map((a) => (a as Map<String, dynamic>)['text'] as String).toList();
+        _surahName = d['name'] as String? ?? 'سورة $n';
+        _verses = (d['ayahs'] as List).map((a) => (a as Map<String, dynamic>)['text'] as String).toList();
         _loading = false;
       });
     } catch (_) {
-      if (mounted && request == _surahRequest) setState(() { _loading = false; _error = 'تعذر تحميل نص القرآن. تحقق من اتصال الإنترنت.'; });
+      if (mounted && id == _request) setState(() { _loading = false; _error = 'تعذر تحميل القرآن. تحقق من الإنترنت.'; });
     }
   }
 
   Future<void> _toggleAudio() async {
-    if (_audioBusy) return;
-    _audioBusy = true;
     try {
       if (_playing) {
         await _player.pause();
-        _audioPulse.stop();
         if (mounted) setState(() => _playing = false);
-        return;
+      } else {
+        await _player.play(UrlSource('https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/$_surah.mp3'));
+        if (mounted) setState(() => _playing = true);
       }
-      final url = 'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/$_surah.mp3';
-      await _player.play(UrlSource(url));
-      if (!mounted) return;
-      _audioPulse.repeat(reverse: true);
-      setState(() => _playing = true);
     } catch (_) {
       if (mounted) setState(() => _error = 'تعذر تشغيل التلاوة. حاول مرة أخرى.');
-    } finally {
-      _audioBusy = false;
+    }
+  }
+
+  Future<void> _togglePanel() async {
+    setState(() => _panelOpen = !_panelOpen);
+    if (_panelOpen) {
+      _wanderTimer?.cancel();
+      await windowManager.setSize(const Size(370, 570));
+    } else {
+      await windowManager.setSize(const Size(330, 390));
+      _wanderTimer = Timer.periodic(const Duration(milliseconds: 45), (_) => _wander());
     }
   }
 
   @override
   void dispose() {
-    _completeSub?.cancel();
+    _wanderTimer?.cancel();
+    _complete?.cancel();
     _player.dispose();
-    _motion.dispose();
-    _audioPulse.dispose();
+    _wing.dispose();
+    _float.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: MouseRegion(
-        onHover: (e) {
-          final size = MediaQuery.of(context).size;
-          setState(() => _pointer = Offset(
-            (e.position.dx / size.width).clamp(0.0, 1.0),
-            (e.position.dy / size.height).clamp(0.0, 1.0)));
-        },
-        child: Stack(fit: StackFit.expand, children: [
-          AnimatedBuilder(
-            animation: Listenable.merge([_motion, _audioPulse]),
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.transparent,
+    body: Stack(children: [
+      if (!_panelOpen)
+        Center(child: GestureDetector(
+          onTap: _togglePanel,
+          onPanUpdate: (d) {
+            _wanderTimer?.cancel();
+            _position += d.delta;
+            windowManager.setPosition(_position);
+          },
+          onPanEnd: (_) {
+            if (_moving) _wanderTimer = Timer.periodic(const Duration(milliseconds: 45), (_) => _wander());
+          },
+          child: AnimatedBuilder(
+            animation: Listenable.merge([_wing, _float]),
             builder: (_, __) => CustomPaint(
-              painter: RavenPainter(t: _motion.value, pointer: _pointer, glow: _glow, audioPulse: _audioPulse.value),
+              size: const Size(210, 210),
+              painter: RavenPetPainter(wing: _wing.value, bob: _float.value),
             ),
           ),
-          Positioned(
-            top: 24, left: 30, right: 30,
-            child: Row(children: [
-              const RavenMark(size: 28),
-              const SizedBox(width: 10),
-              const Text('MIDNIGHT RAVEN', style: TextStyle(letterSpacing: 3, fontSize: 11, fontWeight: FontWeight.w600)),
-              const Spacer(),
-              _glassButton(_showAyat ? 'إخفاء الآيات' : 'إظهار الآيات', Icons.menu_book,
-                () => setState(() => _showAyat = !_showAyat)),
-            ]),
-          ),
-          if (_showAyat)
-            Positioned(left: 30, bottom: 28, width: math.min(520, MediaQuery.of(context).size.width * .42),
-              child: _quranPanel()),
-          Positioned(right: 30, bottom: 28, child: _controls()),
-          Positioned(right: 34, top: 78, child: _surahPicker()),
-          Positioned(left: 30, top: 76,
-            child: Text('SILVER NOCTURNE  •  A QUIET PLACE', style: TextStyle(
-              color: silver.withOpacity(.45), fontSize: 9, letterSpacing: 2))),
-        ]),
-      ),
-    );
-  }
-
-  Widget _glassButton(String label, IconData icon, VoidCallback action) => Material(
-    color: Colors.white.withOpacity(.08), borderRadius: BorderRadius.circular(30),
-    child: InkWell(onTap: action, borderRadius: BorderRadius.circular(30),
-      child: Padding(padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 15, color: silver), const SizedBox(width: 8),
-          Text(label, style: const TextStyle(fontSize: 11)),
-        ]))),
+        ))
+      else
+        _servicePanel(),
+    ]),
   );
 
-  Widget _surahPicker() => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(24),
-      border: Border.all(color: Colors.white.withOpacity(.12))),
-    child: DropdownButtonHideUnderline(child: DropdownButton<int>(
-      value: _surah, dropdownColor: const Color(0xFF172238), iconEnabledColor: silver,
-      style: const TextStyle(color: silver, fontSize: 12),
-      items: List.generate(114, (i) => DropdownMenuItem(value: i + 1,
-        child: Text(_surahNames.length > i ? _surahNames[i] : 'سورة رقم ' + (i + 1).toString()))),
-      onChanged: (v) { if (v != null) { _player.stop(); _audioPulse.stop(); _audioPulse.value = 0; setState(() => _playing = false); _loadSurah(v); } },
-    )),
-  );
-
-  Widget _quranPanel() => Container(
-    constraints: const BoxConstraints(maxHeight: 260),
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
-    decoration: BoxDecoration(color: const Color(0xDD0B1220),
-      borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: Colors.white.withOpacity(.14)),
-      boxShadow: [BoxShadow(color: Colors.black.withOpacity(.25), blurRadius: 35)]),
+  Widget _servicePanel() => Container(
+    margin: const EdgeInsets.all(8),
+    padding: const EdgeInsets.all(17),
+    decoration: BoxDecoration(
+      color: const Color(0xF20B1220),
+      borderRadius: BorderRadius.circular(25),
+      border: Border.all(color: const Color(0x557F96B8)),
+      boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 24, spreadRadius: 2)],
+    ),
     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        const Icon(Icons.auto_awesome, size: 15, color: Color(0xFFC9D5E8)),
-        const SizedBox(width: 8),
-        Text('القرآن الكريم  •  $_surahName', style: const TextStyle(fontSize: 12, color: muted)),
-        const Spacer(),
-        if (_loading) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.5)),
+        const CustomPaint(size: Size(34, 34), painter: RavenHeadPainter()),
+        const SizedBox(width: 10),
+        const Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('MIDNIGHT RAVEN', style: TextStyle(fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.bold)),
+          Text('رفيقك الصغير على سطح المكتب', style: TextStyle(fontSize: 10, color: muted)),
+        ])),
+        IconButton(tooltip: 'إغلاق', onPressed: _togglePanel, icon: const Icon(Icons.close, size: 19)),
       ]),
       const SizedBox(height: 10),
-      Expanded(child: _error != null
-        ? Center(child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: muted, fontSize: 12)))
-        : _verses.isEmpty
-          ? const Center(child: Text('اختر سورة لعرض آياتها', style: TextStyle(color: muted)))
-          : SingleChildScrollView(child: Text(_verses.join(' ۞ '),
-              textAlign: TextAlign.center, textDirection: TextDirection.rtl,
-              style: const TextStyle(fontFamily: 'Georgia', fontSize: 19, height: 2.0, color: Color(0xFFF0F3F8))))),
-    ]),
-  );
-
-  Widget _controls() => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(22),
-      border: Border.all(color: Colors.white.withOpacity(.13))),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-      Row(mainAxisSize: MainAxisSize.min, children: [
-        Text(_playing ? 'التلاوة تعمل' : 'استمع إلى القرآن', style: const TextStyle(fontSize: 12, color: muted)),
-        const SizedBox(width: 12),
-        IconButton.filled(onPressed: _toggleAudio,
-          style: IconButton.styleFrom(backgroundColor: silver, foregroundColor: ink),
-          icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
-        IconButton(onPressed: () async { await _player.stop(); _audioPulse.stop(); _audioPulse.value = 0; setState(() => _playing = false); },
-          icon: const Icon(Icons.stop_rounded, color: silver)),
+      const Text('أهلًا، أنا الغراب بتاعك 🖤', textDirection: TextDirection.rtl,
+        style: TextStyle(fontSize: 17, fontWeight: FontWeight.w600)),
+      const SizedBox(height: 5),
+      const Text('أقدر أفتح لك القرآن الكريم وأكون رفيق هادي على شاشتك.',
+        textDirection: TextDirection.rtl, style: TextStyle(fontSize: 11, color: muted)),
+      const SizedBox(height: 14),
+      Row(children: [
+        const Icon(Icons.menu_book_rounded, color: accent, size: 17),
+        const SizedBox(width: 7),
+        const Expanded(child: Text('القرآن الكريم', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
+        if (_loading) const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 1.5)),
       ]),
-      const SizedBox(height: 4),
-      Row(mainAxisSize: MainAxisSize.min, children: [
-        const Icon(Icons.brightness_2_outlined, size: 14, color: muted),
-        SizedBox(width: 125, child: Slider(value: _glow, onChanged: (v) => setState(() => _glow = v))),
+      const SizedBox(height: 7),
+      DropdownButtonFormField<int>(
+        value: _surah, dropdownColor: const Color(0xFF172238),
+        decoration: InputDecoration(
+          filled: true, fillColor: Colors.white.withOpacity(.055),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+        ),
+        items: List.generate(114, (i) => DropdownMenuItem(value: i + 1,
+          child: Text(_surahNames.length > i ? _surahNames[i] : 'سورة رقم ${i + 1}', style: const TextStyle(fontSize: 12)))),
+        onChanged: (v) { if (v != null) { _player.stop(); setState(() => _playing = false); _loadSurah(v); } },
+      ),
+      const SizedBox(height: 9),
+      Expanded(child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(color: Colors.white.withOpacity(.045), borderRadius: BorderRadius.circular(14)),
+        child: _error != null
+          ? Center(child: Text(_error!, textDirection: TextDirection.rtl, style: const TextStyle(color: muted, fontSize: 11)))
+          : _verses.isEmpty
+            ? const Center(child: Text('جاري تحميل السورة...', style: TextStyle(color: muted, fontSize: 11)))
+            : SingleChildScrollView(child: Text(_verses.join(' ۞ '), textDirection: TextDirection.rtl,
+                textAlign: TextAlign.center, style: const TextStyle(fontFamily: 'Georgia', fontSize: 15, height: 2, color: silver))),
+      )),
+      const SizedBox(height: 10),
+      Row(children: [
+        Expanded(child: FilledButton.icon(
+          onPressed: _toggleAudio,
+          icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded),
+          label: Text(_playing ? 'إيقاف مؤقت' : 'تشغيل التلاوة'),
+        )),
+        const SizedBox(width: 8),
+        IconButton.filledTonal(onPressed: () async {
+          await _player.stop();
+          if (mounted) setState(() => _playing = false);
+        }, icon: const Icon(Icons.stop_rounded)),
+      ]),
+      const SizedBox(height: 3),
+      Row(children: [
+        const Icon(Icons.open_with, size: 13, color: muted),
+        const SizedBox(width: 5),
+        const Expanded(child: Text('اسحب الغراب لتحريكه • اضغط عليه لفتح اللوحة', style: TextStyle(fontSize: 9, color: muted))),
+        TextButton(onPressed: () async { setState(() => _moving = !_moving); },
+          child: Text(_moving ? 'إيقاف الحركة' : 'تشغيل الحركة', style: const TextStyle(fontSize: 10))),
       ]),
     ]),
   );
 }
 
-
-class RavenMark extends StatelessWidget {
-  const RavenMark({super.key, this.size = 28});
-  final double size;
-  @override
-  Widget build(BuildContext context) => SizedBox(
-    width: size, height: size,
-    child: CustomPaint(painter: RavenMarkPainter()),
-  );
-}
-
-class RavenMarkPainter extends CustomPainter {
+class RavenPetPainter extends CustomPainter {
+  RavenPetPainter({required this.wing, required this.bob});
+  final double wing;
+  final double bob;
   @override
   void paint(Canvas canvas, Size size) {
-    final sx = size.width / 64, sy = size.height / 64;
-    canvas.save();
-    canvas.scale(sx, sy);
-    final feather = Paint()..shader = const LinearGradient(
-      begin: Alignment.topLeft, end: Alignment.bottomRight,
-      colors: [Color(0xFFEAF1FC), Color(0xFF8294B0), Color(0xFF202B3C)],
-    ).createShader(const Rect.fromLTWH(5, 5, 54, 54));
-    final body = Path()
-      ..moveTo(7, 51)..cubicTo(12, 36, 18, 13, 37, 10)
-      ..cubicTo(47, 8, 54, 14, 52, 24)
-      ..lineTo(62, 31)..lineTo(49, 34)
-      ..cubicTo(46, 49, 31, 57, 14, 57)
-      ..lineTo(23, 43)..lineTo(7, 51)..close();
-    canvas.drawPath(body, feather);
-    final wing = Path()
-      ..moveTo(13, 48)..cubicTo(25, 31, 39, 28, 49, 35)
-      ..cubicTo(39, 48, 26, 53, 13, 48)..close();
-    canvas.drawPath(wing, Paint()..color = const Color(0xFF101827));
-    canvas.drawCircle(const Offset(43, 20), 3.1,
-      Paint()..color = const Color(0xFFF5F8FF));
-    canvas.drawCircle(const Offset(44, 20), 1.5,
-      Paint()..color = const Color(0xFF080D18));
-    canvas.restore();
+    final c = Offset(size.width / 2, size.height / 2 + (bob - .5) * 7);
+    final glow = Paint()..color = const Color(0x337E9BC5);
+    canvas.drawCircle(c.translate(0, 8), 82, glow);
+    final body = Paint()..color = const Color(0xFF05070D);
+    final feather = Paint()..color = const Color(0xFF1B2637);
+    canvas.drawOval(Rect.fromCenter(center: c.translate(-2, 32), width: 100, height: 125), body);
+    canvas.drawOval(Rect.fromCenter(center: c.translate(-2, 13), width: 67, height: 88), feather);
+    canvas.drawCircle(c.translate(9, -43), 43, body);
+    final beak = Path()..moveTo(c.dx + 44, c.dy - 48)..lineTo(c.dx + 94, c.dy - 30)..lineTo(c.dx + 45, c.dy - 20)..close();
+    canvas.drawPath(beak, Paint()..color = const Color(0xFF080B12));
+    final wingPath = Path()..moveTo(c.dx - 48, c.dy + 5)
+      ..quadraticBezierTo(c.dx - 8, c.dy - 35 - wing * 28, c.dx + 29, c.dy + 26)
+      ..quadraticBezierTo(c.dx - 9, c.dy + 63, c.dx - 48, c.dy + 5)..close();
+    canvas.drawPath(wingPath, Paint()..color = const Color(0xFF0B111D));
+    canvas.drawCircle(c.translate(28, -48), 6, Paint()..color = const Color(0xFFEAF0FA));
+    canvas.drawCircle(c.translate(30, -48), 3, Paint()..color = const Color(0xFF080D18));
+    canvas.drawOval(Rect.fromCenter(center: c.translate(0, 96), width: 82, height: 11),
+      Paint()..color = Colors.black.withOpacity(.25));
   }
   @override
-  bool shouldRepaint(covariant RavenMarkPainter oldDelegate) => false;
+  bool shouldRepaint(covariant RavenPetPainter old) => old.wing != wing || old.bob != bob;
 }
 
-class RavenPainter extends CustomPainter {
-  RavenPainter({required this.t, required this.pointer, required this.glow, required this.audioPulse});
-  final double t;
-  final Offset pointer;
-  final double glow;
-  final double audioPulse;
-
+class RavenHeadPainter extends CustomPainter {
+  const RavenHeadPainter();
   @override
   void paint(Canvas canvas, Size s) {
-    final rect = Offset.zero & s;
-    final bg = Paint()..shader = const LinearGradient(
-      begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [Color(0xFF101A2B), Color(0xFF263449), Color(0xFF080D18)],
-      stops: [0, .62, 1]).createShader(rect);
-    canvas.drawRect(rect, bg);
-    final moon = Offset(s.width * .77, s.height * .23);
-    canvas.drawCircle(moon, 76 * glow + 28 + audioPulse * 13, Paint()..color = const Color(0xFFE5EDF9).withOpacity(.055));
-    canvas.drawCircle(moon, 48, Paint()..color = const Color(0xFFE7EDF7));
-    canvas.drawCircle(moon.translate(19, -10), 44, Paint()..color = const Color(0xFF172236));
-    final stars = Paint()..color = Colors.white.withOpacity(.32);
-    for (int i = 0; i < 90; i++) {
-      final x = ((i * 127.7) % 997) / 997 * s.width;
-      final y = ((i * 71.3) % 431) / 431 * s.height * .7;
-      canvas.drawCircle(Offset(x, y), i % 9 == 0 ? 1.5 : .7, stars);
-    }
-    final hill = Path()..moveTo(0, s.height * .78)
-      ..quadraticBezierTo(s.width * .22, s.height * .60, s.width * .43, s.height * .78)
-      ..quadraticBezierTo(s.width * .70, s.height * .57, s.width, s.height * .76)
-      ..lineTo(s.width, s.height)..lineTo(0, s.height)..close();
-    canvas.drawPath(hill, Paint()..color = const Color(0xFF101A2A));
-    _castle(canvas, s, s.width * .15, s.height * .49, .85);
-    _castle(canvas, s, s.width * .78, s.height * .45, 1.08);
-    final cx = s.width * (.51 + (pointer.dx - .5) * .025);
-    final cy = s.height * .72;
-    final bob = math.sin(t * math.pi * 2) * 5 + audioPulse * 3;
-    final raven = Paint()..color = const Color(0xFF05080F);
-    final feather = Paint()..color = const Color(0xFF202B3B);
-    canvas.drawOval(Rect.fromCenter(center: Offset(cx, cy + 85), width: 280, height: 30),
-      Paint()..color = Colors.black.withOpacity(.28));
-    canvas.drawOval(Rect.fromCenter(center: Offset(cx, cy + 28 + bob), width: 190, height: 145), raven);
-    canvas.drawOval(Rect.fromCenter(center: Offset(cx - 6, cy - 15 + bob), width: 118, height: 145), feather);
-    canvas.drawCircle(Offset(cx + 5, cy - 91 + bob), 62, raven);
-    final beak = Path()..moveTo(cx + 55, cy - 92 + bob)
-      ..lineTo(cx + 139, cy - 64 + bob)..lineTo(cx + 62, cy - 53 + bob)..close();
-    canvas.drawPath(beak, raven);
-    final eye = Offset(cx + 26 + (pointer.dx - .5) * 9, cy - 96 + bob + (pointer.dy - .5) * 5);
-    canvas.drawCircle(eye, 10, Paint()..color = const Color(0xFFF1F4FA));
-    canvas.drawCircle(eye.translate(2, 0), 5, Paint()..color = const Color(0xFF080D18));
-    canvas.drawCircle(eye.translate(3, -2), 1.6, Paint()..color = Colors.white);
-    final wing = Path()..moveTo(cx - 78, cy - 2 + bob)
-      ..quadraticBezierTo(cx - 12, cy - 58 + bob, cx + 43, cy + 30 + bob)
-      ..quadraticBezierTo(cx - 15, cy + 69 + bob, cx - 78, cy - 2 + bob)..close();
-    canvas.drawPath(wing, Paint()..color = const Color(0xFF0A101C));
-    canvas.drawPath(Path()..moveTo(cx - 55, cy + 2 + bob)
-      ..quadraticBezierTo(cx - 10, cy - 25 + bob, cx + 20, cy + 22 + bob),
-      Paint()..color = const Color(0xFF536177).withOpacity(.7)
-        ..style = PaintingStyle.stroke..strokeWidth = 2);
+    final p = Paint()..color = const Color(0xFF080D18);
+    canvas.drawCircle(Offset(s.width / 2, s.height / 2), s.width / 2, Paint()..color = const Color(0xFF29384F));
+    canvas.drawOval(Rect.fromCenter(center: Offset(s.width * .45, s.height * .55), width: 20, height: 23), p);
+    canvas.drawCircle(Offset(s.width * .55, s.height * .32), 9, p);
+    final beak = Path()..moveTo(s.width * .69, s.height * .3)..lineTo(s.width * .98, s.height * .43)..lineTo(s.width * .68, s.height * .5)..close();
+    canvas.drawPath(beak, Paint()..color = const Color(0xFF05070D));
+    canvas.drawCircle(Offset(s.width * .6, s.height * .3), 1.8, Paint()..color = silver);
   }
-
-  void _castle(Canvas c, Size s, double x, double y, double scale) {
-    final p = Paint()..color = const Color(0xFF090F1B);
-    final w = 92 * scale, h = 230 * scale;
-    c.drawRect(Rect.fromLTWH(x, y, w, h), p);
-    c.drawPath(Path()..moveTo(x - 10 * scale, y)..lineTo(x + w / 2, y - 80 * scale)
-      ..lineTo(x + w + 10 * scale, y)..close(), p);
-    c.drawRect(Rect.fromLTWH(x + 12 * scale, y + 40 * scale, 7 * scale, 25 * scale),
-      Paint()..color = const Color(0xFF26364B));
-    c.drawRect(Rect.fromLTWH(x + 61 * scale, y + 100 * scale, 8 * scale, 22 * scale),
-      Paint()..color = const Color(0xFF26364B));
-  }
-
   @override
-  bool shouldRepaint(covariant RavenPainter old) =>
-    old.t != t || old.pointer != pointer || old.glow != glow || old.audioPulse != audioPulse;
+  bool shouldRepaint(covariant RavenHeadPainter old) => false;
 }
