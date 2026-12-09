@@ -86,6 +86,26 @@ if (-not $source.Contains($attachMarker)) {
   throw "Could not locate window.SetQuitOnClose(true) in the generated runner."
 }
 $source = $source.Replace($attachMarker, $attachMarker + [Environment]::NewLine + "  AttachMidnightRavenToDesktop(window.GetHandle());")
+$source = $source.Replace("  AttachMidnightRavenToDesktop(window.GetHandle());", "  AttachMidnightRavenToDesktop(window.GetHandle());" + [Environment]::NewLine + "  const HWND ravenWindow = window.GetHandle();" + [Environment]::NewLine + "  RegisterHotKey(ravenWindow, 1, MOD_CONTROL | MOD_ALT, 'Q');" + [Environment]::NewLine + "  RegisterHotKey(ravenWindow, 2, MOD_CONTROL | MOD_ALT, 'H');")
+
+$messageLoop = [regex]::Match($source, '(?m)^([ ]*)while\s*\(\s*::GetMessage\(&msg,\s*nullptr,\s*0,\s*0\)\s*\)\s*\{')
+if ($messageLoop.Success) {
+  $indent = $messageLoop.Groups[1].Value + "  "
+  $hotkeyHandler = @"
+$($indent)if (msg.message == WM_HOTKEY) {
+$($indent)  if (msg.wParam == 1) {
+$($indent)    ::PostQuitMessage(0);
+$($indent)    continue;
+$($indent)  }
+$($indent)  if (msg.wParam == 2) {
+$($indent)    ::ShowWindow(ravenWindow, ::IsWindowVisible(ravenWindow) ? SW_HIDE : SW_SHOWNA);
+$($indent)    continue;
+$($indent)  }
+$($indent)}
+"@
+  $source = $source.Insert($messageLoop.Index + $messageLoop.Length, [Environment]::NewLine + $hotkeyHandler)
+}
+$source = $source.Replace("  return EXIT_SUCCESS;", "  ::UnregisterHotKey(ravenWindow, 1);" + [Environment]::NewLine + "  ::UnregisterHotKey(ravenWindow, 2);" + [Environment]::NewLine + "  return EXIT_SUCCESS;")
 
 Set-Content -Path $mainPath -Value $source -Encoding UTF8
 Write-Host "Midnight Raven desktop wallpaper integration installed."
