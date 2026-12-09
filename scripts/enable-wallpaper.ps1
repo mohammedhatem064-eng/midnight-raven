@@ -104,6 +104,8 @@ $($indent)  }
 $($indent)}
 "@
   $source = $source.Insert($messageLoop.Index + $messageLoop.Length, [Environment]::NewLine + $hotkeyHandler)
+} else {
+  throw "Could not locate the Windows message loop for wallpaper keyboard shortcuts."
 }
 $source = $source.Replace("  return EXIT_SUCCESS;", "  ::UnregisterHotKey(ravenWindow, 1);" + [Environment]::NewLine + "  ::UnregisterHotKey(ravenWindow, 2);" + [Environment]::NewLine + "  return EXIT_SUCCESS;")
 
