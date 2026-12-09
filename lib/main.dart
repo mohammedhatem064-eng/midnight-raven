@@ -101,16 +101,16 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
 
   void _wander() {
     if (!mounted || _panelOpen || !_moving) return;
-    final maxX = math.max(0.0, _screen.width - 340);
-    final maxY = math.max(0.0, _screen.height - 400);
+    final maxX = math.max(0.0, _screen.width - 340).toDouble();
+    final maxY = math.max(0.0, _screen.height - 400).toDouble();
     var next = _position + _direction * .95;
     if (next.dx < 0 || next.dx > maxX) {
       _direction = Offset(-_direction.dx, _direction.dy);
-      next = Offset(next.dx.clamp(0.0, maxX), next.dy);
+      next = Offset(next.dx.clamp(0.0, maxX).toDouble(), next.dy);
     }
     if (next.dy < 0 || next.dy > maxY) {
       _direction = Offset(_direction.dx, -_direction.dy);
-      next = Offset(next.dx, next.dy.clamp(0.0, maxY));
+      next = Offset(next.dx, next.dy.clamp(0.0, maxY).toDouble());
     }
     _position = next;
     // Move the compact transparent window itself, so the raven remains above
