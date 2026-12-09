@@ -8,6 +8,9 @@ on:
       - "lib/**"
       - "test/**"
       - "scripts/**"
+      - "windows/**"
+      - "assets/**"
+      - "pubspec.lock"
       - "pubspec.yaml"
       - ".github/workflows/windows-build.yml"
 concurrency:
@@ -43,11 +46,18 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "Midnight-Raven-Windows.zip" -Force
+      - name: Generate SHA256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "Midnight-Raven-Windows.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  Midnight-Raven-Windows.zip" | Out-File -FilePath "Midnight-Raven-Windows.zip.sha256" -Encoding ascii
       - name: Upload Windows app
         uses: actions/upload-artifact@v4
         with:
           name: Midnight-Raven-Windows
-          path: Midnight-Raven-Windows.zip
+          path: |
+            Midnight-Raven-Windows.zip
+            Midnight-Raven-Windows.zip.sha256
           if-no-files-found: error
           retention-days: 30
       - name: Publish GitHub release
