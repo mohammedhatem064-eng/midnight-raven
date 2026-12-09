@@ -48,6 +48,7 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
   bool _showAyat = true;
   String? _error;
   String _surahName = 'الفاتحة';
+  List<String> _surahNames = [];
   List<String> _verses = [];
   double _glow = .55;
 
@@ -55,11 +56,28 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _loadSurah(1);
+    _loadSurahNames();
     _completeSub = _player.onPlayerComplete.listen((_) {
       _audioPulse.stop();
       _audioPulse.value = 0;
       if (mounted) setState(() => _playing = false);
     });
+  }
+
+  Future<void> _loadSurahNames() async {
+    try {
+      final response = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah'));
+      if (response.statusCode != 200) return;
+      final root = jsonDecode(response.body) as Map<String, dynamic>;
+      final data = root['data'] as List<dynamic>;
+      if (!mounted) return;
+      setState(() {
+        _surahNames = data.map((item) =>
+          (item as Map<String, dynamic>)['name'] as String? ?? '').toList();
+      });
+    } catch (_) {
+      // Keep the numbered fallback labels if the surah index is unavailable.
+    }
   }
 
   Future<void> _loadSurah(int number) async {
@@ -166,7 +184,7 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
       value: _surah, dropdownColor: const Color(0xFF172238), iconEnabledColor: silver,
       style: const TextStyle(color: silver, fontSize: 12),
       items: List.generate(114, (i) => DropdownMenuItem(value: i + 1,
-        child: Text('سورة رقم ' + (i + 1).toString()))),
+        child: Text(_surahNames.length > i ? _surahNames[i] : 'سورة رقم ' + (i + 1).toString()))),
       onChanged: (v) { if (v != null) { _player.stop(); setState(() => _playing = false); _loadSurah(v); } },
     )),
   );
