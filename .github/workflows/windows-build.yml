@@ -31,9 +31,6 @@ jobs:
           cache: true
       - name: Generate Windows runner
         run: flutter create . --platforms=windows
-      - name: Enable native desktop wallpaper mode
-        shell: pwsh
-        run: ./scripts/enable-wallpaper.ps1
       - name: Get packages
         run: flutter pub get
       - name: Analyze
