@@ -111,67 +111,72 @@ $($indent)}
 $source = $source.Replace("  return EXIT_SUCCESS;", "  ::UnregisterHotKey(ravenWindow, 1);" + [Environment]::NewLine + "  ::UnregisterHotKey(ravenWindow, 2);" + [Environment]::NewLine + "  return EXIT_SUCCESS;")
 
 
-# Generate a custom raven .ico into the Windows runner's existing resource path.
-Add-Type -AssemblyName System.Drawing
-$ravenIconSource = @'
-using System;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
-using System.IO;
-public static class MidnightRavenIcon {
-  public static void Create(string path) {
-    using (Bitmap b = new Bitmap(256, 256, PixelFormat.Format32bppArgb))
-    using (Graphics g = Graphics.FromImage(b)) {
-      g.SmoothingMode = SmoothingMode.AntiAlias;
-      g.Clear(Color.Transparent);
-      using (GraphicsPath disk = new GraphicsPath()) {
-        disk.AddEllipse(4, 4, 248, 248);
-        using (PathGradientBrush bg = new PathGradientBrush(disk)) {
-          bg.CenterColor = Color.FromArgb(54, 77, 108);
-          bg.SurroundColors = new Color[] { Color.FromArgb(4, 8, 17) };
-          g.FillPath(bg, disk);
-        }
-      }
-      using (Pen rim = new Pen(Color.FromArgb(125, 190, 210, 235), 3))
-        g.DrawEllipse(rim, 6, 6, 244, 244);
-      using (GraphicsPath bird = new GraphicsPath()) {
-        bird.AddBezier(27, 193, 45, 124, 70, 54, 139, 54);
-        bird.AddBezier(139, 54, 175, 48, 201, 70, 187, 105);
-        bird.AddLine(187, 105, 246, 137);
-        bird.AddLine(246, 137, 181, 139);
-        bird.AddBezier(181, 139, 163, 193, 104, 220, 43, 216);
-        bird.AddBezier(43, 216, 71, 188, 87, 158, 91, 132);
-        bird.AddBezier(91, 132, 67, 154, 46, 177, 27, 193);
-        using (LinearGradientBrush plumage = new LinearGradientBrush(
-          new Rectangle(25, 50, 220, 170), Color.FromArgb(2, 4, 9),
-          Color.FromArgb(87, 105, 137), 35f))
-          g.FillPath(plumage, bird);
-      }
-      using (Pen feather = new Pen(Color.FromArgb(120, 126, 148, 178), 4))
-        g.DrawBezier(feather, 56, 184, 100, 135, 143, 127, 178, 147);
-      using (SolidBrush eye = new SolidBrush(Color.FromArgb(240, 239, 246, 255)))
-        g.FillEllipse(eye, 163, 87, 14, 14);
-      using (SolidBrush pupil = new SolidBrush(Color.FromArgb(4, 8, 17)))
-        g.FillEllipse(pupil, 169, 91, 6, 6);
-      using (MemoryStream ms = new MemoryStream()) {
-        b.Save(ms, ImageFormat.Png);
-        byte[] png = ms.ToArray();
-        using (FileStream fs = File.Create(path))
-        using (BinaryWriter w = new BinaryWriter(fs)) {
-          w.Write((ushort)0); w.Write((ushort)1); w.Write((ushort)1);
-          w.Write((byte)0); w.Write((byte)0); w.Write((byte)0); w.Write((byte)0);
-          w.Write((ushort)1); w.Write((ushort)32);
-          w.Write((uint)png.Length); w.Write((uint)22); w.Write(png);
-        }
-      }
-    }
-  }
-}
-'@
-Add-Type -TypeDefinition $ravenIconSource -ReferencedAssemblies "System.Drawing"
+# Generate a custom raven .ico using only PowerShell/.NET primitives.
+# This avoids System.Drawing.Common dependencies on hosted Windows runners.
 $iconPath = Join-Path $PWD "windows/runner/resources/app_icon.ico"
-[MidnightRavenIcon]::Create($iconPath)
+$iconDir = Split-Path $iconPath
+New-Item -ItemType Directory -Force -Path $iconDir | Out-Null
+$w = 64; $h = 64
+$rgba = New-Object byte[] ($w * $h * 4)
+function Set-Pixel([int]$x,[int]$y,[byte]$r,[byte]$g,[byte]$b,[byte]$a=255) {
+  if ($x -lt 0 -or $y -lt 0 -or $x -ge $w -or $y -ge $h) { return }
+  $i = (($y * $w) + $x) * 4
+  $rgba[$i] = $b; $rgba[$i+1] = $g; $rgba[$i+2] = $r; $rgba[$i+3] = $a
+}
+function In-Polygon([double]$x,[double]$y,[double[][]]$pts) {
+  $inside = $false; $j = $pts.Count - 1
+  for ($i=0; $i -lt $pts.Count; $i++) {
+    $xi=$pts[$i][0]; $yi=$pts[$i][1]; $xj=$pts[$j][0]; $yj=$pts[$j][1]
+    if ((($yi -gt $y) -ne ($yj -gt $y)) -and
+        ($x -lt (($xj-$xi)*($y-$yi)/(($yj-$yi)+0.000001)+$xi))) { $inside = -not $inside }
+    $j=$i
+  }
+  return $inside
+}
+$bird = @(
+  [double[]]@(7,49), [double[]]@(12,35), [double[]]@(17,20),
+  [double[]]@(29,11), [double[]]@(42,12), [double[]]@(49,20),
+  [double[]]@(46,29), [double[]]@(61,36), [double[]]@(45,37),
+  [double[]]@(40,49), [double[]]@(26,56), [double[]]@(12,55)
+)
+for($y=0;$y -lt $h;$y++){ for($x=0;$x -lt $w;$x++){
+  $dx=$x-31.5; $dy=$y-31.5; $d=[Math]::Sqrt($dx*$dx+$dy*$dy)
+  if($d -le 30){
+    $shade=[Math]::Max(4,[Math]::Min(45,[int](42-($d/30*34))))
+    Set-Pixel $x $y 18 28 $shade
+  }
+  if(In-Polygon $x $y $bird){ Set-Pixel $x $y 102 119 151 }
+  # Feather sweep gives the silhouette a recognizable raven wing.
+  $wingY=48 - [Math]::Abs(($x-29)*0.55)
+  if($x -ge 12 -and $x -le 45 -and [Math]::Abs($y-$wingY) -lt 1.4){
+    Set-Pixel $x $y 178 193 216
+  }
+  $ex=$x-42; $ey=$y-21
+  if(($ex*$ex+$ey*$ey) -le 5){ Set-Pixel $x $y 244 248 255 }
+  if(($ex*$ex+$ey*$ey) -le 1){ Set-Pixel $x $y 8 12 20 }
+}}
+$maskStride = [int]([Math]::Ceiling($w / 32) * 4)
+$mask = New-Object byte[] ($maskStride * $h)
+$pixelBytes = $rgba.Length
+$dibSize = 40
+$andMaskBytes = $mask.Length
+$imgSize = $dibSize + $pixelBytes + $andMaskBytes
+$ms = New-Object System.IO.MemoryStream
+$bw = New-Object System.IO.BinaryWriter($ms)
+$bw.Write([UInt16]0); $bw.Write([UInt16]1); $bw.Write([UInt16]1)
+$bw.Write([byte]$w); $bw.Write([byte]$h); $bw.Write([byte]0); $bw.Write([byte]0)
+$bw.Write([UInt16]1); $bw.Write([UInt16]32); $bw.Write([UInt32]$imgSize); $bw.Write([UInt32]22)
+$bw.Write([UInt32]$dibSize); $bw.Write([Int32]$w); $bw.Write([Int32]($h*2))
+$bw.Write([UInt16]1); $bw.Write([UInt16]32); $bw.Write([UInt32]0)
+$bw.Write([UInt32]$pixelBytes); $bw.Write([Int32]0); $bw.Write([Int32]0)
+$bw.Write([UInt32]0); $bw.Write([UInt32]0)
+for($row=$h-1;$row -ge 0;$row--){
+  $offset=$row*$w*4
+  $bw.Write($rgba,$offset,$w*4)
+}
+$bw.Write($mask); $bw.Flush()
+[System.IO.File]::WriteAllBytes($iconPath,$ms.ToArray())
+$bw.Dispose(); $ms.Dispose()
 Write-Host "Generated custom raven Windows application icon."
 
 Set-Content -Path $mainPath -Value $source -Encoding UTF8
