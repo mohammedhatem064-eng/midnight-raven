@@ -10,6 +10,9 @@ on:
       - "scripts/**"
       - "pubspec.yaml"
       - ".github/workflows/windows-build.yml"
+concurrency:
+  group: midnight-raven-windows-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
