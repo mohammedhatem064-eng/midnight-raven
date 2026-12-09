@@ -37,6 +37,8 @@ class RavenHome extends StatefulWidget {
 class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
   late final AnimationController _motion = AnimationController(
     vsync: this, duration: const Duration(seconds: 18))..repeat();
+  late final AnimationController _audioPulse = AnimationController(
+    vsync: this, duration: const Duration(milliseconds: 720));
   final AudioPlayer _player = AudioPlayer();
   StreamSubscription<void>? _completeSub;
   Offset _pointer = const Offset(.5, .5);
@@ -54,6 +56,8 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
     super.initState();
     _loadSurah(1);
     _completeSub = _player.onPlayerComplete.listen((_) {
+      _audioPulse.stop();
+      _audioPulse.value = 0;
       if (mounted) setState(() => _playing = false);
     });
   }
@@ -80,12 +84,14 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
   Future<void> _toggleAudio() async {
     if (_playing) {
       await _player.pause();
+      _audioPulse.stop();
       if (mounted) setState(() => _playing = false);
       return;
     }
     try {
       final url = 'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/$_surah.mp3';
       await _player.play(UrlSource(url));
+      _audioPulse.repeat(reverse: true);
       if (mounted) setState(() => _playing = true);
     } catch (_) {
       if (mounted) setState(() => _error = 'تعذر تشغيل التلاوة. حاول مرة أخرى.');
@@ -97,6 +103,7 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
     _completeSub?.cancel();
     _player.dispose();
     _motion.dispose();
+    _audioPulse.dispose();
     super.dispose();
   }
 
@@ -112,9 +119,9 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
         },
         child: Stack(fit: StackFit.expand, children: [
           AnimatedBuilder(
-            animation: _motion,
+            animation: Listenable.merge([_motion, _audioPulse]),
             builder: (_, __) => CustomPaint(
-              painter: RavenPainter(t: _motion.value, pointer: _pointer, glow: _glow),
+              painter: RavenPainter(t: _motion.value, pointer: _pointer, glow: _glow, audioPulse: _audioPulse.value),
             ),
           ),
           Positioned(
@@ -214,10 +221,11 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
 }
 
 class RavenPainter extends CustomPainter {
-  RavenPainter({required this.t, required this.pointer, required this.glow});
+  RavenPainter({required this.t, required this.pointer, required this.glow, required this.audioPulse});
   final double t;
   final Offset pointer;
   final double glow;
+  final double audioPulse;
 
   @override
   void paint(Canvas canvas, Size s) {
@@ -228,7 +236,7 @@ class RavenPainter extends CustomPainter {
       stops: [0, .62, 1]).createShader(rect);
     canvas.drawRect(rect, bg);
     final moon = Offset(s.width * .77, s.height * .23);
-    canvas.drawCircle(moon, 76 * glow + 28, Paint()..color = const Color(0xFFE5EDF9).withOpacity(.055));
+    canvas.drawCircle(moon, 76 * glow + 28 + audioPulse * 13, Paint()..color = const Color(0xFFE5EDF9).withOpacity(.055));
     canvas.drawCircle(moon, 48, Paint()..color = const Color(0xFFE7EDF7));
     canvas.drawCircle(moon.translate(19, -10), 44, Paint()..color = const Color(0xFF172236));
     final stars = Paint()..color = Colors.white.withOpacity(.32);
@@ -246,7 +254,7 @@ class RavenPainter extends CustomPainter {
     _castle(canvas, s, s.width * .78, s.height * .45, 1.08);
     final cx = s.width * (.51 + (pointer.dx - .5) * .025);
     final cy = s.height * .72;
-    final bob = math.sin(t * math.pi * 2) * 5;
+    final bob = math.sin(t * math.pi * 2) * 5 + audioPulse * 3;
     final raven = Paint()..color = const Color(0xFF05080F);
     final feather = Paint()..color = const Color(0xFF202B3B);
     canvas.drawOval(Rect.fromCenter(center: Offset(cx, cy + 85), width: 280, height: 30),
@@ -285,5 +293,5 @@ class RavenPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant RavenPainter old) =>
-    old.t != t || old.pointer != pointer || old.glow != glow;
+    old.t != t || old.pointer != pointer || old.glow != glow || old.audioPulse != audioPulse;
 }
