@@ -185,7 +185,7 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
       style: const TextStyle(color: silver, fontSize: 12),
       items: List.generate(114, (i) => DropdownMenuItem(value: i + 1,
         child: Text(_surahNames.length > i ? _surahNames[i] : 'سورة رقم ' + (i + 1).toString()))),
-      onChanged: (v) { if (v != null) { _player.stop(); setState(() => _playing = false); _loadSurah(v); } },
+      onChanged: (v) { if (v != null) { _player.stop(); _audioPulse.stop(); _audioPulse.value = 0; setState(() => _playing = false); _loadSurah(v); } },
     )),
   );
 
@@ -226,7 +226,7 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
         IconButton.filled(onPressed: _toggleAudio,
           style: IconButton.styleFrom(backgroundColor: silver, foregroundColor: ink),
           icon: Icon(_playing ? Icons.pause_rounded : Icons.play_arrow_rounded)),
-        IconButton(onPressed: () async { await _player.stop(); setState(() => _playing = false); },
+        IconButton(onPressed: () async { await _player.stop(); _audioPulse.stop(); _audioPulse.value = 0; setState(() => _playing = false); },
           icon: const Icon(Icons.stop_rounded, color: silver)),
       ]),
       const SizedBox(height: 4),
