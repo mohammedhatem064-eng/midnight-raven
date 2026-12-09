@@ -63,7 +63,7 @@ static void AttachMidnightRavenToDesktop(HWND window) {
 }
 '@
 
-$includeMarker = "#include <windows.h>"
+$includeMarker = "#ifndef NOMINMAX`r`n#define NOMINMAX`r`n#endif`r`n#include <windows.h>"
 if (-not $source.Contains($includeMarker)) {
   $firstInclude = [regex]::Match($source, '(?m)^#include[^\r\n]*')
   if (-not $firstInclude.Success) {
