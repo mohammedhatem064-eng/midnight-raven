@@ -43,6 +43,8 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
   StreamSubscription<void>? _completeSub;
   Offset _pointer = const Offset(.5, .5);
   int _surah = 1;
+  int _surahRequest = 0;
+  bool _audioBusy = false;
   bool _loading = false;
   bool _playing = false;
   bool _showAyat = true;
@@ -81,38 +83,44 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
   }
 
   Future<void> _loadSurah(int number) async {
-    setState(() { _loading = true; _error = null; _surah = number; });
+    final request = ++_surahRequest;
+    if (mounted) setState(() { _loading = true; _error = null; _surah = number; _verses = []; });
     try {
       final response = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah/$number'));
       if (response.statusCode != 200) throw Exception('تعذر تحميل السورة');
       final root = jsonDecode(response.body) as Map<String, dynamic>;
       final data = root['data'] as Map<String, dynamic>;
       final ayahs = data['ayahs'] as List<dynamic>;
-      if (!mounted) return;
+      if (!mounted || request != _surahRequest) return;
       setState(() {
         _surahName = data['name'] as String? ?? 'سورة $number';
         _verses = ayahs.map((a) => (a as Map<String, dynamic>)['text'] as String).toList();
         _loading = false;
       });
     } catch (_) {
-      if (mounted) setState(() { _loading = false; _error = 'تعذر تحميل نص القرآن. تحقق من اتصال الإنترنت.'; });
+      if (mounted && request == _surahRequest) setState(() { _loading = false; _error = 'تعذر تحميل نص القرآن. تحقق من اتصال الإنترنت.'; });
     }
   }
 
   Future<void> _toggleAudio() async {
-    if (_playing) {
-      await _player.pause();
-      _audioPulse.stop();
-      if (mounted) setState(() => _playing = false);
-      return;
-    }
+    if (_audioBusy) return;
+    _audioBusy = true;
     try {
+      if (_playing) {
+        await _player.pause();
+        _audioPulse.stop();
+        if (mounted) setState(() => _playing = false);
+        return;
+      }
       final url = 'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/$_surah.mp3';
       await _player.play(UrlSource(url));
+      if (!mounted) return;
       _audioPulse.repeat(reverse: true);
-      if (mounted) setState(() => _playing = true);
+      setState(() => _playing = true);
     } catch (_) {
       if (mounted) setState(() => _error = 'تعذر تشغيل التلاوة. حاول مرة أخرى.');
+    } finally {
+      _audioBusy = false;
     }
   }
 
