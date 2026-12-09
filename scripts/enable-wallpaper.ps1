@@ -54,12 +54,13 @@ static void AttachMidnightRavenToDesktop(HWND window) {
   exStyle |= WS_EX_TOOLWINDOW;
   SetWindowLongPtrW(window, GWL_EXSTYLE, exStyle);
 
-  const int x = GetSystemMetrics(SM_XVIRTUALSCREEN);
-  const int y = GetSystemMetrics(SM_YVIRTUALSCREEN);
+  // Child-window coordinates are relative to WorkerW, not the virtual desktop.
   const int width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
   const int height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
-  SetWindowPos(window, HWND_BOTTOM, x, y, width, height,
+  SetWindowPos(window, HWND_BOTTOM, 0, 0, width, height,
                SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+  ShowWindow(window, SW_SHOWNA);
+  OutputDebugStringW(L"Midnight Raven attached to desktop host.\n");
 }
 '@
 
