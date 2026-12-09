@@ -153,7 +153,7 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
           Positioned(
             top: 24, left: 30, right: 30,
             child: Row(children: [
-              const Icon(Icons.nightlight_round, color: silver, size: 18),
+              const RavenMark(size: 28),
               const SizedBox(width: 10),
               const Text('MIDNIGHT RAVEN', style: TextStyle(letterSpacing: 3, fontSize: 11, fontWeight: FontWeight.w600)),
               const Spacer(),
@@ -244,6 +244,48 @@ class _RavenHomeState extends State<RavenHome> with TickerProviderStateMixin {
       ]),
     ]),
   );
+}
+
+
+class RavenMark extends StatelessWidget {
+  const RavenMark({super.key, this.size = 28});
+  final double size;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: size, height: size,
+    child: CustomPaint(painter: RavenMarkPainter()),
+  );
+}
+
+class RavenMarkPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / 64, sy = size.height / 64;
+    canvas.save();
+    canvas.scale(sx, sy);
+    final feather = Paint()..shader = const LinearGradient(
+      begin: Alignment.topLeft, end: Alignment.bottomRight,
+      colors: [Color(0xFFEAF1FC), Color(0xFF8294B0), Color(0xFF202B3C)],
+    ).createShader(const Rect.fromLTWH(5, 5, 54, 54));
+    final body = Path()
+      ..moveTo(7, 51)..cubicTo(12, 36, 18, 13, 37, 10)
+      ..cubicTo(47, 8, 54, 14, 52, 24)
+      ..lineTo(62, 31)..lineTo(49, 34)
+      ..cubicTo(46, 49, 31, 57, 14, 57)
+      ..lineTo(23, 43)..lineTo(7, 51)..close();
+    canvas.drawPath(body, feather);
+    final wing = Path()
+      ..moveTo(13, 48)..cubicTo(25, 31, 39, 28, 49, 35)
+      ..cubicTo(39, 48, 26, 53, 13, 48)..close();
+    canvas.drawPath(wing, Paint()..color = const Color(0xFF101827));
+    canvas.drawCircle(const Offset(43, 20), 3.1,
+      Paint()..color = const Color(0xFFF5F8FF));
+    canvas.drawCircle(const Offset(44, 20), 1.5,
+      Paint()..color = const Color(0xFF080D18));
+    canvas.restore();
+  }
+  @override
+  bool shouldRepaint(covariant RavenMarkPainter oldDelegate) => false;
 }
 
 class RavenPainter extends CustomPainter {
