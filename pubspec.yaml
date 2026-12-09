@@ -1,7 +1,7 @@
 name: midnight_raven
-description: A cinematic raven desktop companion with Quran listening.
+description: A floating raven desktop pet and Quran companion.
 publish_to: "none"
-version: 1.0.0+1
+version: 1.1.0+2
 environment:
   sdk: ">=3.3.0 <4.0.0"
 dependencies:
@@ -9,6 +9,8 @@ dependencies:
     sdk: flutter
   audioplayers: ^6.5.0
   http: ^1.6.0
+  window_manager: ^0.4.3
+  screen_retriever: ^0.2.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
