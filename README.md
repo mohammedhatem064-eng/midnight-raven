@@ -7,7 +7,8 @@ A cinematic Flutter desktop companion featuring an animated black raven, moonlit
 - Animated midnight landscape with a raven, moon, stars, and castle silhouettes.
 - Native Windows desktop-host integration: the app attaches to the desktop wallpaper layer and spans the virtual desktop.
 - Raven gaze follows mouse movement.
-- Arabic Quran surah selector, on-screen Arabic text, and streaming recitation.
+- Arabic Quran surah selector with Arabic surah names, on-screen Arabic text, and streaming recitation.
+- A gentle moon/raven visual pulse while Quran recitation is playing (playback-state animation, not system-wide audio analysis).
 - Ambient glow control and hide/show Quran panel.
 - Automated Windows release build through GitHub Actions.
 
