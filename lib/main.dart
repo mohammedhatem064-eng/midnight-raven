@@ -56,15 +56,16 @@ class RavenPet extends StatefulWidget {
 
 class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   late final AnimationController _wing = AnimationController(
-    vsync: this, duration: const Duration(milliseconds: 650))..repeat(reverse: true);
+    vsync: this, duration: const Duration(milliseconds: 1200))..repeat(reverse: true);
   late final AnimationController _float = AnimationController(
-    vsync: this, duration: const Duration(seconds: 3))..repeat(reverse: true);
+    vsync: this, duration: const Duration(seconds: 5))..repeat(reverse: true);
   final AudioPlayer _player = AudioPlayer();
   Timer? _wanderTimer;
   Offset _position = const Offset(80, 120);
   Offset _direction = const Offset(1, .35);
   Size _screen = const Size(1280, 800);
   bool _panelOpen = false;
+  bool _quranLoaded = false;
   bool _assistantMode = false;
   bool _moving = true;
   bool _loading = false;
@@ -81,8 +82,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _initializeRoaming();
-    _loadSurahNames();
-    _loadSurah(1);
     _complete = _player.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playing = false);
     });
@@ -98,14 +97,14 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     } catch (_) {
       _screen = const Size(1280, 800);
     }
-    _wanderTimer = Timer.periodic(const Duration(milliseconds: 45), (_) => _wander());
+    _wanderTimer = Timer.periodic(const Duration(milliseconds: 100), (_) => _wander());
   }
 
   void _wander() {
     if (!mounted || _panelOpen || !_moving) return;
     final maxX = math.max(0.0, _screen.width - 340).toDouble();
     final maxY = math.max(0.0, _screen.height - 400).toDouble();
-    var next = _position + _direction * .95;
+    var next = _position + _direction * 2.0;
     if (next.dx < 0 || next.dx > maxX) {
       _direction = Offset(-_direction.dx, _direction.dy);
       next = Offset(next.dx.clamp(0.0, maxX).toDouble(), next.dy);
@@ -166,10 +165,19 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     setState(() => _panelOpen = !_panelOpen);
     if (_panelOpen) {
       _wanderTimer?.cancel();
+      _wing.stop();
+      _float.stop();
       await windowManager.setSize(const Size(370, 570));
+      if (!_quranLoaded) {
+        _quranLoaded = true;
+        _loadSurahNames();
+        _loadSurah(_surah);
+      }
     } else {
       await windowManager.setSize(const Size(330, 390));
-      _wanderTimer = Timer.periodic(const Duration(milliseconds: 45), (_) => _wander());
+      _wing.repeat(reverse: true);
+      _float.repeat(reverse: true);
+      _wanderTimer = Timer.periodic(const Duration(milliseconds: 100), (_) => _wander());
     }
   }
 
@@ -196,7 +204,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
             windowManager.setPosition(_position);
           },
           onPanEnd: (_) {
-            if (_moving) _wanderTimer = Timer.periodic(const Duration(milliseconds: 45), (_) => _wander());
+            if (_moving) _wanderTimer = Timer.periodic(const Duration(milliseconds: 100), (_) => _wander());
           },
           child: AnimatedBuilder(
             animation: Listenable.merge([_wing, _float]),
