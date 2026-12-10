@@ -50,11 +50,12 @@ final List<Rect> _enumeratedWindowBounds = <Rect>[];
 @pragma('vm:entry-point')
 int _collectVisibleWindow(Pointer<NativeType> hwnd, int lParam) {
   try {
-    if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return 1;
-    if (GetWindowTextLength(hwnd).value <= 0) return 1;
+    final windowHandle = HWND(hwnd);
+    if (!IsWindowVisible(windowHandle) || IsIconic(windowHandle)) return 1;
+    if (GetWindowTextLength(windowHandle).value <= 0) return 1;
     final rectPointer = calloc<RECT>();
     try {
-      if (!GetWindowRect(hwnd, rectPointer).value) return 1;
+      if (!GetWindowRect(windowHandle, rectPointer).value) return 1;
       final rect = Rect.fromLTRB(
         rectPointer.ref.left.toDouble(),
         rectPointer.ref.top.toDouble(),
@@ -78,7 +79,7 @@ List<Rect> _visibleApplicationBounds() {
   try {
     EnumWindows(
       Pointer.fromFunction<WNDENUMPROC>(_collectVisibleWindow, 0),
-      0,
+      LPARAM(0),
     );
   } catch (_) {}
   return List<Rect>.unmodifiable(_enumeratedWindowBounds);
