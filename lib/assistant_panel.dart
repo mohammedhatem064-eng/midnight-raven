@@ -72,6 +72,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
       await _speech.listen(
         localeId: 'ar-EG',
         onResult: (result) {
+          if (!mounted) return;
           _input.text = result.recognizedWords;
           if (result.finalResult) {
             setState(() => _listening = false);
@@ -102,10 +103,12 @@ class _AssistantPanelState extends State<AssistantPanel> {
         await Process.start('explorer.exe', []);
         answer = 'فتحت مستكشف الملفات.';
       } else if (message.contains('افتح') && (message.contains('يوتيوب') || message.contains('youtube'))) {
-        await launchUrl(Uri.parse('https://www.youtube.com'), mode: LaunchMode.externalApplication);
+        final opened = await launchUrl(Uri.parse('https://www.youtube.com'), mode: LaunchMode.externalApplication);
+        if (!opened) throw Exception('Could not open YouTube');
         answer = 'فتحت يوتيوب في المتصفح.';
       } else if (message.contains('افتح') && (message.contains('جوجل') || message.contains('google'))) {
-        await launchUrl(Uri.parse('https://www.google.com'), mode: LaunchMode.externalApplication);
+        final opened = await launchUrl(Uri.parse('https://www.google.com'), mode: LaunchMode.externalApplication);
+        if (!opened) throw Exception('Could not open Google');
         answer = 'فتحت جوجل في المتصفح.';
       } else if (message.contains('السلام') || message.contains('ازيك') || message.contains('إزيك')) {
         answer = 'وعليكم السلام! أنا موجود. تحب نعمل إيه النهارده؟';
@@ -146,7 +149,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         IconButton(
           tooltip: 'إغلاق لوحة الغراب',
           visualDensity: VisualDensity.compact,
-          onPressed: onClose,
+          onPressed: widget.onClose,
           icon: const Icon(Icons.close, size: 18),
         ),
       ]),
