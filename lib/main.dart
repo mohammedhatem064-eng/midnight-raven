@@ -234,32 +234,57 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   Future<void> _togglePanel() async {
     if (_panelTransition || !mounted) return;
     _panelTransition = true;
-    final opening = !_panelOpen;
-    setState(() => _panelOpen = opening);
+    final wasOpen = _panelOpen;
+    final opening = !wasOpen;
+    final oldPosition = _position;
     final windowSize = opening ? const Size(370, 570) : const Size(330, 390);
+    final nextPosition = _clampedPosition(_position, windowSize);
+
     if (opening) {
       _wanderTimer?.cancel();
+      _wanderTimer = null;
       _wing.stop();
       _float.stop();
-    } else {
-      _wing.repeat(reverse: true);
-      _float.repeat(reverse: true);
     }
 
-    // Keep the expanded panel fully visible, even when the raven is near
-    // the bottom or right edge of a smaller display.
-    _position = _clampedPosition(_position, windowSize);
-    if (!opening) _assistantMode = false;
     try {
       await windowManager.setSize(windowSize);
-      await windowManager.setPosition(_position);
+      await windowManager.setPosition(nextPosition);
+      if (!mounted) return;
+
+      _position = nextPosition;
+      setState(() {
+        _panelOpen = opening;
+        if (!opening) _assistantMode = false;
+      });
 
       if (opening && !_quranLoaded) {
         _quranLoaded = true;
         _loadSurahNames();
         _loadSurah(_surah);
       } else if (!opening) {
+        _wing.repeat(reverse: true);
+        _float.repeat(reverse: true);
         _startWandering();
+      }
+    } catch (_) {
+      // Keep the UI and native window in the same state if resizing fails.
+      _position = oldPosition;
+      try {
+        await windowManager.setSize(
+          wasOpen ? const Size(370, 570) : const Size(330, 390),
+        );
+        await windowManager.setPosition(oldPosition);
+      } catch (_) {}
+      if (!wasOpen && mounted) {
+        _wing.repeat(reverse: true);
+        _float.repeat(reverse: true);
+        _startWandering();
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تغيير حجم لوحة الغراب. حاول مرة أخرى.')),
+        );
       }
     } finally {
       _panelTransition = false;
