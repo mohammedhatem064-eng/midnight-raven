@@ -164,7 +164,9 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
 
   Future<void> _loadSurahNames() async {
     try {
-      final r = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah'));
+      final r = await http.get(
+        Uri.parse('https://api.alquran.cloud/v1/surah'),
+      ).timeout(const Duration(seconds: 15));
       if (r.statusCode != 200) return;
       final data = (jsonDecode(r.body) as Map<String, dynamic>)['data'] as List;
       if (!mounted) return;
@@ -176,7 +178,9 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     final id = ++_request;
     setState(() { _loading = true; _error = null; _verses = []; _surah = n; });
     try {
-      final r = await http.get(Uri.parse('https://api.alquran.cloud/v1/surah/$n'));
+      final r = await http.get(
+        Uri.parse('https://api.alquran.cloud/v1/surah/$n'),
+      ).timeout(const Duration(seconds: 15));
       if (r.statusCode != 200) throw Exception();
       final d = (jsonDecode(r.body) as Map<String, dynamic>)['data'] as Map<String, dynamic>;
       if (!mounted || id != _request) return;
