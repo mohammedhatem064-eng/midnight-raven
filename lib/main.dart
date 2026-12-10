@@ -311,11 +311,14 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
           onPanEnd: (_) {
             _startWandering();
           },
-          child: AnimatedBuilder(
-            animation: Listenable.merge([_wing, _float]),
-            builder: (_, __) => CustomPaint(
-              size: const Size(280, 280),
-              painter: RavenPetPainter(wing: _wing.value, bob: _float.value),
+          child: Transform.scale(
+            scale: .74,
+            child: AnimatedBuilder(
+              animation: Listenable.merge([_wing, _float]),
+              builder: (_, __) => CustomPaint(
+                size: const Size(280, 280),
+                painter: RavenPetPainter(wing: _wing.value, bob: _float.value),
+              ),
             ),
           ),
         ))
