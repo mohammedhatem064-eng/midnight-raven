@@ -13,6 +13,14 @@ Midnight Raven is a Windows desktop pet: a small animated black raven that wande
 - Open-ended AI conversation requires connecting an AI service; the current companion uses simple built-in replies and command matching.
 - Movement can be paused from the panel.
 
+## Lightweight design
+
+- No local large language model is bundled or loaded; advanced conversation can be connected to an online AI service later, keeping the Windows app small and suitable for low-spec PCs.
+- Quran data is fetched only when the service panel is first opened, not at startup.
+- Raven movement updates at a lower frequency, and wing/floating animations pause while the service panel is open.
+- Voice recognition and speech synthesis are initialized only when the voice companion panel is opened. Microphone and speech services are not kept active in the background.
+- The app does not run a background indexing service, local database server, or arbitrary command executor.
+
 ## Windows build
 
 The GitHub Actions workflow builds a Windows release ZIP automatically when relevant files are pushed to `main`.
