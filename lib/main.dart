@@ -1,11 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi';
 import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
+import 'package:ffi/ffi.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
+import 'package:win32/win32.dart';
 import 'assistant_panel.dart';
 
 Future<void> main() async {
@@ -13,7 +16,7 @@ Future<void> main() async {
   try {
     await windowManager.ensureInitialized();
     const options = WindowOptions(
-      size: Size(330, 390),
+      size: _petWindowSize,
       center: true,
       backgroundColor: Colors.transparent,
       skipTaskbar: true,
@@ -38,6 +41,48 @@ const ink = Color(0xFF080D18);
 const silver = Color(0xFFE7ECF5);
 const muted = Color(0xFF9AA8BD);
 const accent = Color(0xFF9EB4D2);
+const Size _petWindowSize = Size(180, 190);
+const double _ravenFootOffsetY = 139;
+const double _ravenBodyOffsetX = 108;
+
+final List<Rect> _enumeratedWindowBounds = <Rect>[];
+
+@pragma('vm:entry-point')
+int _collectVisibleWindow(Pointer<NativeType> hwnd, int lParam) {
+  try {
+    if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return 1;
+    if (GetWindowTextLength(hwnd).value <= 0) return 1;
+    final rectPointer = calloc<RECT>();
+    try {
+      if (!GetWindowRect(hwnd, rectPointer).value) return 1;
+      final rect = Rect.fromLTRB(
+        rectPointer.ref.left.toDouble(),
+        rectPointer.ref.top.toDouble(),
+        rectPointer.ref.right.toDouble(),
+        rectPointer.ref.bottom.toDouble(),
+      );
+      if (rect.width >= 280 && rect.height >= 180) {
+        _enumeratedWindowBounds.add(rect);
+      }
+    } finally {
+      calloc.free(rectPointer);
+    }
+  } catch (_) {
+    // A window may disappear while the desktop is being scanned.
+  }
+  return 1;
+}
+
+List<Rect> _visibleApplicationBounds() {
+  _enumeratedWindowBounds.clear();
+  try {
+    EnumWindows(
+      Pointer.fromFunction<WNDENUMPROC>(_collectVisibleWindow, 0),
+      0,
+    );
+  } catch (_) {}
+  return List<Rect>.unmodifiable(_enumeratedWindowBounds);
+}
 
 class MidnightRavenApp extends StatelessWidget {
   const MidnightRavenApp({super.key});
@@ -68,7 +113,9 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   final AudioPlayer _player = AudioPlayer();
   Timer? _wanderTimer;
   Offset _position = const Offset(80, 120);
-  Offset _direction = const Offset(1, .35);
+  Offset? _destination;
+  final math.Random _random = math.Random();
+  int _restTicks = 0;
   Size _screen = const Size(1280, 800);
   bool _panelOpen = false;
   bool _panelTransition = false;
@@ -112,8 +159,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       // The window may have been opened while display information was loading.
       if (mounted && !_panelOpen) {
         _position = _clampedPosition(
-          Offset(math.max(12, s.width - 390), math.max(40, s.height * .55)),
-          const Size(330, 390),
+          Offset(math.max(12, s.width - _petWindowSize.width - 24), math.max(24, s.height * .42)),
+          _petWindowSize,
         );
         await windowManager.setPosition(_position);
       }
@@ -126,7 +173,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   void _startWandering() {
     _wanderTimer?.cancel();
     if (!mounted || _panelOpen || !_moving) return;
-    _wanderTimer = Timer.periodic(const Duration(milliseconds: 100), (_) { unawaited(_wander()); });
+    _wanderTimer = Timer.periodic(const Duration(milliseconds: 55), (_) { unawaited(_wander()); });
   }
 
   void _toggleMovement() {
@@ -139,28 +186,76 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     }
   }
 
-  Future<void> _wander() async {
-    if (!mounted || _panelOpen || _panelTransition || !_moving || _windowMoveInProgress) return;
-    final maxX = math.max(0.0, _screen.width - 340).toDouble();
-    final maxY = math.max(0.0, _screen.height - 400).toDouble();
-    var next = _position + _direction * 2.0;
-    if (next.dx < 0 || next.dx > maxX) {
-      _direction = Offset(-_direction.dx, _direction.dy);
-      next = Offset(next.dx.clamp(0.0, maxX).toDouble(), next.dy);
+  Offset _choosePerchPosition() {
+    final bounds = _visibleApplicationBounds().where((rect) {
+      final coversDesktop = rect.width >= _screen.width * .97 &&
+          rect.height >= _screen.height * .97;
+      return !coversDesktop &&
+          rect.right > 0 &&
+          rect.left < _screen.width &&
+          rect.bottom > 0 &&
+          rect.top < _screen.height;
+    }).toList();
+
+    final maxX = math.max(0.0, _screen.width - _petWindowSize.width).toDouble();
+    final maxY = math.max(0.0, _screen.height - _petWindowSize.height).toDouble();
+    if (bounds.isNotEmpty) {
+      final rect = bounds[_random.nextInt(bounds.length)];
+      final usableWidth = math.max(0.0, rect.width - 110).toDouble();
+      final perchX = rect.left + 55 + _random.nextDouble() * usableWidth;
+      final x = (perchX - _ravenBodyOffsetX).clamp(0.0, maxX).toDouble();
+      final y = (rect.top - _ravenFootOffsetY)
+          .clamp(-_ravenFootOffsetY, maxY)
+          .toDouble();
+      return Offset(x, y);
     }
-    if (next.dy < 0 || next.dy > maxY) {
-      _direction = Offset(_direction.dx, -_direction.dy);
-      next = Offset(next.dx, next.dy.clamp(0.0, maxY).toDouble());
+
+    // If no app windows are open, rest on a screen edge.
+    switch (_random.nextInt(3)) {
+      case 0:
+        return Offset(0, _random.nextDouble() * maxY);
+      case 1:
+        return Offset(maxX, _random.nextDouble() * maxY);
+      default:
+        return Offset(_random.nextDouble() * maxX, maxY);
     }
+  }
+
+  Future<void> _moveTo(Offset next) async {
     _position = next;
     _windowMoveInProgress = true;
     try {
-      await windowManager.setPosition(_position);
+      await windowManager.setPosition(next);
     } catch (_) {
       // Ignore transient native window errors instead of stopping the app.
     } finally {
       _windowMoveInProgress = false;
     }
+  }
+
+  Future<void> _wander() async {
+    if (!mounted || _panelOpen || _panelTransition || !_moving || _windowMoveInProgress) return;
+    if (_restTicks > 0) {
+      _restTicks--;
+      return;
+    }
+
+    _destination ??= _choosePerchPosition();
+    final delta = _destination! - _position;
+    if (delta.distance < 4) {
+      final landing = _destination!;
+      _destination = null;
+      _restTicks = 55 + _random.nextInt(55);
+      _wing.stop();
+      _float.stop();
+      await _moveTo(landing);
+      return;
+    }
+
+    if (!_wing.isAnimating) _wing.repeat(reverse: true);
+    if (!_float.isAnimating) _float.repeat(reverse: true);
+    final travel = math.min(5.5, delta.distance).toDouble();
+    await _moveTo(_position + delta / delta.distance * travel);
   }
 
   Future<void> _loadSurahNames() async {
@@ -226,7 +321,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     final oldPosition = _position;
     _wanderTimer?.cancel();
     _wanderTimer = null;
-    final windowSize = opening ? const Size(370, 570) : const Size(330, 390);
+    final windowSize = opening ? const Size(370, 570) : _petWindowSize;
     final nextPosition = _clampedPosition(_position, windowSize);
 
     if (opening) {
@@ -312,11 +407,11 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
             _startWandering();
           },
           child: Transform.scale(
-            scale: .74,
+            scale: .48,
             child: AnimatedBuilder(
               animation: Listenable.merge([_wing, _float]),
               builder: (_, __) => CustomPaint(
-                size: const Size(280, 280),
+                size: const Size(180, 180),
                 painter: RavenPetPainter(wing: _wing.value, bob: _float.value),
               ),
             ),
