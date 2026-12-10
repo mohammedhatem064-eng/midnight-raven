@@ -122,13 +122,28 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     });
   }
 
+  Offset _clampedPosition(Offset position, Size windowSize) {
+    final maxX = math.max(0.0, _screen.width - windowSize.width).toDouble();
+    final maxY = math.max(0.0, _screen.height - windowSize.height).toDouble();
+    return Offset(
+      position.dx.clamp(0.0, maxX).toDouble(),
+      position.dy.clamp(0.0, maxY).toDouble(),
+    );
+  }
+
   Future<void> _initializeRoaming() async {
     try {
       final display = await screenRetriever.getPrimaryDisplay();
       final s = display.size;
       _screen = Size(s.width, s.height);
-      _position = Offset(math.max(12, s.width - 390), math.max(40, s.height * .55));
-      await windowManager.setPosition(_position);
+      // The window may have been opened while display information was loading.
+      if (mounted && !_panelOpen) {
+        _position = _clampedPosition(
+          Offset(math.max(12, s.width - 390), math.max(40, s.height * .55)),
+          const Size(330, 390),
+        );
+        await windowManager.setPosition(_position);
+      }
     } catch (_) {
       _screen = const Size(1280, 800);
     }
@@ -233,12 +248,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
 
     // Keep the expanded panel fully visible, even when the raven is near
     // the bottom or right edge of a smaller display.
-    final maxX = math.max(0.0, _screen.width - windowSize.width).toDouble();
-    final maxY = math.max(0.0, _screen.height - windowSize.height).toDouble();
-    _position = Offset(
-      _position.dx.clamp(0.0, maxX).toDouble(),
-      _position.dy.clamp(0.0, maxY).toDouble(),
-    );
+    _position = _clampedPosition(_position, windowSize);
+    if (!opening) _assistantMode = false;
     try {
       await windowManager.setSize(windowSize);
       await windowManager.setPosition(_position);
@@ -275,7 +286,10 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
           onTap: _togglePanel,
           onPanUpdate: (d) {
             _wanderTimer?.cancel();
-            _position += d.delta;
+            _position = _clampedPosition(
+              _position + d.delta,
+              const Size(330, 390),
+            );
             windowManager.setPosition(_position);
           },
           onPanEnd: (_) {
@@ -303,7 +317,10 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       border: Border.all(color: const Color(0x557F96B8)),
       boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 24, spreadRadius: 2)],
     ),
-    child: _assistantMode ? AssistantPanel(onBack: () => setState(() => _assistantMode = false)) : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    child: _assistantMode ? AssistantPanel(
+      onBack: () => setState(() => _assistantMode = false),
+      onClose: _togglePanel,
+    ) : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         const CustomPaint(size: Size(34, 34), painter: RavenHeadPainter()),
         const SizedBox(width: 10),
