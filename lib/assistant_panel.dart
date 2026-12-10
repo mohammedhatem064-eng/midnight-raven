@@ -8,8 +8,13 @@ const _muted = Color(0xFF9AA8BD);
 const _accent = Color(0xFF9EB4D2);
 
 class AssistantPanel extends StatefulWidget {
-  const AssistantPanel({super.key, required this.onBack});
+  const AssistantPanel({
+    super.key,
+    required this.onBack,
+    required this.onClose,
+  });
   final VoidCallback onBack;
+  final VoidCallback onClose;
 
   @override
   State<AssistantPanel> createState() => _AssistantPanelState();
@@ -131,10 +136,19 @@ class _AssistantPanelState extends State<AssistantPanel> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Row(children: const [
-        Icon(Icons.record_voice_over_rounded, color: _accent, size: 18),
-        SizedBox(width: 7),
-        Text('المساعد الصوتي', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+      Row(children: [
+        const Icon(Icons.record_voice_over_rounded, color: _accent, size: 18),
+        const SizedBox(width: 7),
+        const Expanded(
+          child: Text('المساعد الصوتي',
+            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+        ),
+        IconButton(
+          tooltip: 'إغلاق لوحة الغراب',
+          visualDensity: VisualDensity.compact,
+          onPressed: onClose,
+          icon: const Icon(Icons.close, size: 18),
+        ),
       ]),
       const SizedBox(height: 10),
       Expanded(
