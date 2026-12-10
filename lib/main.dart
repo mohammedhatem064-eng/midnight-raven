@@ -96,7 +96,23 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     } catch (_) {
       _screen = const Size(1280, 800);
     }
+    if (!_panelOpen && _moving) _startWandering();
+  }
+
+  void _startWandering() {
+    _wanderTimer?.cancel();
+    if (!mounted || _panelOpen || !_moving) return;
     _wanderTimer = Timer.periodic(const Duration(milliseconds: 100), (_) => _wander());
+  }
+
+  void _toggleMovement() {
+    setState(() => _moving = !_moving);
+    if (_moving) {
+      _startWandering();
+    } else {
+      _wanderTimer?.cancel();
+      _wanderTimer = null;
+    }
   }
 
   void _wander() {
@@ -175,7 +191,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       await windowManager.setSize(const Size(330, 390));
       _wing.repeat(reverse: true);
       _float.repeat(reverse: true);
-      _wanderTimer = Timer.periodic(const Duration(milliseconds: 100), (_) => _wander());
+      _startWandering();
     }
   }
 
@@ -202,7 +218,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
             windowManager.setPosition(_position);
           },
           onPanEnd: (_) {
-            if (_moving) _wanderTimer = Timer.periodic(const Duration(milliseconds: 100), (_) => _wander());
+            _startWandering();
           },
           child: AnimatedBuilder(
             animation: Listenable.merge([_wing, _float]),
@@ -291,7 +307,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         const Icon(Icons.open_with, size: 13, color: muted),
         const SizedBox(width: 5),
         const Expanded(child: Text('اسحب الغراب لتحريكه • اضغط عليه لفتح اللوحة', style: TextStyle(fontSize: 9, color: muted))),
-        TextButton(onPressed: () async { setState(() => _moving = !_moving); },
+        TextButton(onPressed: _toggleMovement,
           child: Text(_moving ? 'إيقاف الحركة' : 'تشغيل الحركة', style: const TextStyle(fontSize: 10))),
       ]),
     ]),
