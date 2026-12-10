@@ -11,6 +11,9 @@ dependencies:
   http: ^1.6.0
   window_manager: ^0.4.3
   screen_retriever: ^0.2.0
+  speech_to_text: ^7.5.0
+  flutter_tts: ^4.2.5
+  url_launcher: ^6.3.2
 dev_dependencies:
   flutter_test:
     sdk: flutter
