@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
+import 'assistant_panel.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -64,6 +65,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   Offset _direction = const Offset(1, .35);
   Size _screen = const Size(1280, 800);
   bool _panelOpen = false;
+  bool _assistantMode = false;
   bool _moving = true;
   bool _loading = false;
   bool _playing = false;
@@ -218,7 +220,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       border: Border.all(color: const Color(0x557F96B8)),
       boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 24, spreadRadius: 2)],
     ),
-    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    child: _assistantMode ? AssistantPanel(onBack: () => setState(() => _assistantMode = false)) : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
         const CustomPaint(size: Size(34, 34), painter: RavenHeadPainter()),
         const SizedBox(width: 10),
@@ -226,6 +228,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
           Text('MIDNIGHT RAVEN', style: TextStyle(fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.bold)),
           Text('رفيقك الصغير على سطح المكتب', style: TextStyle(fontSize: 10, color: muted)),
         ])),
+        IconButton(tooltip: 'المساعد الصوتي', onPressed: () => setState(() => _assistantMode = !_assistantMode), icon: const Icon(Icons.record_voice_over_rounded, size: 19)),
         IconButton(tooltip: 'إغلاق', onPressed: _togglePanel, icon: const Icon(Icons.close, size: 19)),
       ]),
       const SizedBox(height: 10),
