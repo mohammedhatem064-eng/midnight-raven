@@ -176,21 +176,34 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   }
 
   Future<void> _togglePanel() async {
-    setState(() => _panelOpen = !_panelOpen);
-    if (_panelOpen) {
+    final opening = !_panelOpen;
+    setState(() => _panelOpen = opening);
+    final windowSize = opening ? const Size(370, 570) : const Size(330, 390);
+    if (opening) {
       _wanderTimer?.cancel();
       _wing.stop();
       _float.stop();
-      await windowManager.setSize(const Size(370, 570));
-      if (!_quranLoaded) {
-        _quranLoaded = true;
-        _loadSurahNames();
-        _loadSurah(_surah);
-      }
     } else {
-      await windowManager.setSize(const Size(330, 390));
       _wing.repeat(reverse: true);
       _float.repeat(reverse: true);
+    }
+
+    // Keep the expanded panel fully visible, even when the raven is near
+    // the bottom or right edge of a smaller display.
+    final maxX = math.max(0.0, _screen.width - windowSize.width).toDouble();
+    final maxY = math.max(0.0, _screen.height - windowSize.height).toDouble();
+    _position = Offset(
+      _position.dx.clamp(0.0, maxX).toDouble(),
+      _position.dy.clamp(0.0, maxY).toDouble(),
+    );
+    await windowManager.setSize(windowSize);
+    await windowManager.setPosition(_position);
+
+    if (opening && !_quranLoaded) {
+      _quranLoaded = true;
+      _loadSurahNames();
+      _loadSurah(_surah);
+    } else if (!opening) {
       _startWandering();
     }
   }
