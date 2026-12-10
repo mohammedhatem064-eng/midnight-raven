@@ -5,12 +5,35 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:screen_retriever/screen_retriever.dart';
+import 'package:system_hotkeys/system_hotkeys.dart';
 import 'package:window_manager/window_manager.dart';
 import 'assistant_panel.dart';
+
+final ValueNotifier<int> ravenPanelHotkeySignal = ValueNotifier<int>(0);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await windowManager.ensureInitialized();
+  // Register a real OS-level shortcut so it works while another app is focused.
+  try {
+    await SystemHotkeys.unregister('toggle_raven_panel');
+    final hotkeyResult = await SystemHotkeys.register(
+      'toggle_raven_panel',
+      const HotKey(
+        key: PhysicalKeyboardKey.keyV,
+        modifiers: {HotKeyModifier.control, HotKeyModifier.alt},
+      ),
+    );
+    if (hotkeyResult == HotKeyResult.bound) {
+      SystemHotkeys.events.listen((event) {
+        if (event.id == 'toggle_raven_panel') {
+          ravenPanelHotkeySignal.value++;
+        }
+      });
+    }
+  } catch (_) {
+    // The raven remains usable by clicking it if global shortcuts are unavailable.
+  }
   const options = WindowOptions(
     size: Size(330, 390),
     center: true,
@@ -81,6 +104,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _initializeRoaming();
+    ravenPanelHotkeySignal.addListener(_handleGlobalHotkey);
     _complete = _player.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playing = false);
     });
@@ -97,6 +121,11 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       _screen = const Size(1280, 800);
     }
     if (!_panelOpen && _moving) _startWandering();
+  }
+
+  void _handleGlobalHotkey() {
+    if (!mounted) return;
+    _togglePanel();
   }
 
   void _startWandering() {
@@ -210,6 +239,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    ravenPanelHotkeySignal.removeListener(_handleGlobalHotkey);
     _wanderTimer?.cancel();
     _complete?.cancel();
     _player.dispose();
