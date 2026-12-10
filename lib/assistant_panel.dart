@@ -58,6 +58,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           }
         },
       );
+      if (!mounted) return;
       if (!available) {
         setState(() => _reply = 'التعرف على الصوت مش متاح على الجهاز حاليًا. تقدر تكتبلي بدل الكلام.');
         return;
