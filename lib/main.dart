@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi';
+import 'dart:ffi' show NativeType, Pointer;
 import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:ffi/ffi.dart';
