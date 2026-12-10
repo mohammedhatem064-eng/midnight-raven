@@ -10,21 +10,27 @@ import 'assistant_panel.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await windowManager.ensureInitialized();
-  const options = WindowOptions(
-    size: Size(330, 390),
-    center: true,
-    backgroundColor: Colors.transparent,
-    skipTaskbar: true,
-    titleBarStyle: TitleBarStyle.hidden,
-  );
-  await windowManager.waitUntilReadyToShow(options, () async {
-    await windowManager.setAsFrameless();
-    await windowManager.setBackgroundColor(Colors.transparent);
-    await windowManager.setAlwaysOnTop(true);
-    await windowManager.setSkipTaskbar(true);
-    await windowManager.show();
-  });
+  try {
+    await windowManager.ensureInitialized();
+    const options = WindowOptions(
+      size: Size(330, 390),
+      center: true,
+      backgroundColor: Colors.transparent,
+      skipTaskbar: true,
+      titleBarStyle: TitleBarStyle.hidden,
+    );
+    await windowManager.waitUntilReadyToShow(options, () async {
+      await windowManager.setAsFrameless();
+      await windowManager.setBackgroundColor(Colors.transparent);
+      await windowManager.setAlwaysOnTop(true);
+      await windowManager.setSkipTaskbar(true);
+      await windowManager.show();
+    });
+  } catch (_) {
+    try {
+      await windowManager.show();
+    } catch (_) {}
+  }
   runApp(const MidnightRavenApp());
 }
 
