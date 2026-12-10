@@ -10,13 +10,25 @@ import 'package:window_manager/window_manager.dart';
 import 'assistant_panel.dart';
 
 final ValueNotifier<int> ravenPanelHotkeySignal = ValueNotifier<int>(0);
+final ValueNotifier<String> ravenPanelHotkeyStatus = ValueNotifier<String>('جارٍ تسجيل الاختصار...');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await windowManager.ensureInitialized();
-  // Register a real OS-level shortcut so it works while another app is focused.
+  // Listen before registering so the first shortcut event cannot be missed.
+  SystemHotkeys.events.listen((event) {
+    if (event.id == 'toggle_raven_panel') {
+      ravenPanelHotkeySignal.value++;
+    }
+  });
+
+  // A previous registration may not exist (for example, on first launch).
+  // Keep that cleanup failure separate so it never prevents registration.
   try {
     await SystemHotkeys.unregister('toggle_raven_panel');
+  } catch (_) {}
+
+  try {
     final hotkeyResult = await SystemHotkeys.register(
       'toggle_raven_panel',
       const HotKey(
@@ -24,15 +36,14 @@ Future<void> main() async {
         modifiers: {HotKeyModifier.control, HotKeyModifier.alt},
       ),
     );
-    if (hotkeyResult == HotKeyResult.bound) {
-      SystemHotkeys.events.listen((event) {
-        if (event.id == 'toggle_raven_panel') {
-          ravenPanelHotkeySignal.value++;
-        }
-      });
-    }
+    ravenPanelHotkeyStatus.value = switch (hotkeyResult) {
+      HotKeyResult.bound => 'اختصار Ctrl + Alt + V جاهز',
+      HotKeyResult.conflict => 'الاختصار مستخدم من برنامج آخر؛ جرّب إغلاقه',
+      HotKeyResult.unsupported => 'الاختصار غير مدعوم على هذا الجهاز',
+      HotKeyResult.declined => 'لم يتم السماح بتسجيل الاختصار',
+    };
   } catch (_) {
-    // The raven remains usable by clicking it if global shortcuts are unavailable.
+    ravenPanelHotkeyStatus.value = 'تعذر تسجيل الاختصار؛ يمكنك فتح الغراب بالضغط عليه';
   }
   const options = WindowOptions(
     size: Size(330, 390),
@@ -88,6 +99,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   Offset _direction = const Offset(1, .35);
   Size _screen = const Size(1280, 800);
   bool _panelOpen = false;
+  bool _panelTransition = false;
   bool _quranLoaded = false;
   bool _assistantMode = false;
   bool _moving = true;
@@ -205,6 +217,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   }
 
   Future<void> _togglePanel() async {
+    if (_panelTransition || !mounted) return;
+    _panelTransition = true;
     final opening = !_panelOpen;
     setState(() => _panelOpen = opening);
     final windowSize = opening ? const Size(370, 570) : const Size(330, 390);
@@ -225,15 +239,19 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       _position.dx.clamp(0.0, maxX).toDouble(),
       _position.dy.clamp(0.0, maxY).toDouble(),
     );
-    await windowManager.setSize(windowSize);
-    await windowManager.setPosition(_position);
+    try {
+      await windowManager.setSize(windowSize);
+      await windowManager.setPosition(_position);
 
-    if (opening && !_quranLoaded) {
-      _quranLoaded = true;
-      _loadSurahNames();
-      _loadSurah(_surah);
-    } else if (!opening) {
-      _startWandering();
+      if (opening && !_quranLoaded) {
+        _quranLoaded = true;
+        _loadSurahNames();
+        _loadSurah(_surah);
+      } else if (!opening) {
+        _startWandering();
+      }
+    } finally {
+      _panelTransition = false;
     }
   }
 
@@ -346,6 +364,14 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         }, icon: const Icon(Icons.stop_rounded)),
       ]),
       const SizedBox(height: 3),
+      ValueListenableBuilder<String>(
+        valueListenable: ravenPanelHotkeyStatus,
+        builder: (_, status, __) => Text(
+          status,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 9, color: muted),
+        ),
+      ),
       Row(children: [
         const Icon(Icons.open_with, size: 13, color: muted),
         const SizedBox(width: 5),
