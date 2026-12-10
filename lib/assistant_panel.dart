@@ -25,6 +25,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
   final _tts = FlutterTts();
   final _input = TextEditingController();
   bool _listening = false;
+  bool _busy = false;
   String _reply = 'أهلًا بيك! أنا الغراب. اكتبلي أو اضغط الميكروفون واتكلم.';
 
   @override
@@ -49,6 +50,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
   }
 
   Future<void> _listen() async {
+    if (_busy || _listening) return;
     try {
       final available = await _speech.initialize(
         onStatus: (status) {
@@ -69,6 +71,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         return;
       }
       final locales = await _speech.locales();
+      if (!mounted) return;
       String? arabicLocaleId;
       for (final locale in locales) {
         if (locale.localeId.toLowerCase() == 'ar-eg') {
@@ -113,7 +116,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
 
   Future<void> _handle(String raw) async {
     final message = raw.trim().toLowerCase();
-    if (message.isEmpty) return;
+    if (message.isEmpty || _busy) return;
+    setState(() => _busy = true);
     String answer;
     try {
       if (message.contains('افتح') && (message.contains('المفكرة') || message.contains('نوت باد'))) {
@@ -146,7 +150,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
       answer = 'معرفتش أنفذ الطلب. اتأكد إن البرنامج أو المتصفح متاح.';
     }
     if (!mounted) return;
-    setState(() => _reply = answer);
+    setState(() { _reply = answer; _busy = false; });
     await _speak(answer);
   }
 
@@ -207,19 +211,19 @@ class _AssistantPanelState extends State<AssistantPanel> {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         ),
-        onSubmitted: _handle,
+        onSubmitted: _busy ? null : _handle,
       ),
       const SizedBox(height: 8),
       Row(children: [
         Expanded(child: FilledButton.icon(
-          onPressed: () => _handle(_input.text),
+          onPressed: _busy ? null : () => _handle(_input.text),
           icon: const Icon(Icons.send_rounded, size: 16),
-          label: const Text('إرسال'),
+          label: Text(_busy ? 'جاري التنفيذ...' : 'إرسال'),
         )),
         const SizedBox(width: 7),
         IconButton.filledTonal(
           tooltip: _listening ? 'إيقاف الاستماع' : 'اتكلم',
-          onPressed: _listening ? () async {
+          onPressed: _busy ? null : _listening ? () async {
             await _speech.stop();
             if (mounted) setState(() => _listening = false);
           } : _listen,
@@ -227,7 +231,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ),
         IconButton.filledTonal(
           tooltip: 'اقرأ الرد',
-          onPressed: () => _speak(_reply),
+          onPressed: _busy ? null : () => _speak(_reply),
           icon: const Icon(Icons.volume_up_rounded),
         ),
       ]),
