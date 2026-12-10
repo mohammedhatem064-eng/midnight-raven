@@ -78,6 +78,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   bool _loading = false;
   bool _windowMoveInProgress = false;
   bool _playing = false;
+  bool _audioPaused = false;
   int _surah = 1;
   int _request = 0;
   String? _error;
@@ -90,7 +91,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     super.initState();
     _initializeRoaming();
     _complete = _player.onPlayerComplete.listen((_) {
-      if (mounted) setState(() => _playing = false);
+      if (mounted) setState(() { _playing = false; _audioPaused = false; });
     });
   }
 
@@ -196,7 +197,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   Future<void> _changeSurah(int surah) async {
     try { await _player.stop(); } catch (_) {}
     if (!mounted) return;
-    setState(() => _playing = false);
+    setState(() { _playing = false; _audioPaused = false; });
     await _loadSurah(surah);
   }
 
@@ -204,10 +205,13 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     try {
       if (_playing) {
         await _player.pause();
-        if (mounted) setState(() => _playing = false);
+        if (mounted) setState(() { _playing = false; _audioPaused = true; });
+      } else if (_audioPaused) {
+        await _player.resume();
+        if (mounted) setState(() { _playing = true; _audioPaused = false; });
       } else {
         await _player.play(UrlSource('https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/$_surah.mp3'));
-        if (mounted) setState(() => _playing = true);
+        if (mounted) setState(() { _playing = true; _audioPaused = false; });
       }
     } catch (_) {
       if (mounted) setState(() => _error = 'تعذر تشغيل التلاوة. حاول مرة أخرى.');
@@ -389,7 +393,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         const SizedBox(width: 8),
         IconButton.filledTonal(onPressed: () async {
           await _player.stop();
-          if (mounted) setState(() => _playing = false);
+          if (mounted) setState(() { _playing = false; _audioPaused = false; });
         }, icon: const Icon(Icons.stop_rounded)),
       ]),
       const SizedBox(height: 3),
