@@ -415,127 +415,161 @@ class RavenPetPainter extends CustomPainter {
   final double wing;
   final double bob;
 
+  static const double _step = 7.2;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width * .5, size.height * .49 + (bob - .5) * 5);
-    final body = Paint()
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [Color(0xFF344052), Color(0xFF111722), Color(0xFF030509)],
-      ).createShader(Rect.fromCenter(center: c, width: 120, height: 150));
-    final dark = Paint()..color = const Color(0xFF080D15);
-    final glint = Paint()
-      ..color = const Color(0xFF8FAFD8).withOpacity(.58)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.1
-      ..strokeCap = StrokeCap.round;
-
-    // A soft, layered blue-black glow gives the bird depth without a flat badge.
-    final auraBounds = Rect.fromCenter(
-      center: c.translate(0, 5),
+    final origin = Offset(
+      size.width * .5 - 10 * _step,
+      size.height * .5 - 9 * _step + (bob - .5) * 4,
+    );
+    final aura = Rect.fromCenter(
+      center: Offset(size.width * .5, size.height * .5),
       width: 236,
       height: 236,
     );
-    final aura = Paint()
-      ..shader = const RadialGradient(
-        colors: [
-          Color(0x3B7899C8),
-          Color(0x247895C0),
-          Color(0x0D7895C0),
-          Colors.transparent,
-        ],
-        stops: [0, .42, .72, 1],
-      ).createShader(auraBounds);
-    canvas.drawOval(auraBounds, aura);
-    canvas.drawOval(Rect.fromCenter(center: c.translate(0, 87), width: 96, height: 11),
-      Paint()..color = Colors.black.withOpacity(.28));
+    canvas.drawOval(
+      aura,
+      Paint()
+        ..shader = const RadialGradient(
+          colors: [
+            Color(0x3B7899C8),
+            Color(0x247895C0),
+            Color(0x0D7895C0),
+            Colors.transparent,
+          ],
+          stops: [0, .42, .72, 1],
+        ).createShader(aura),
+    );
+    canvas.drawOval(
+      Rect.fromCenter(
+        center: Offset(size.width * .5, size.height * .5 + 83),
+        width: 96,
+        height: 11,
+      ),
+      Paint()..color = Colors.black.withOpacity(.28),
+    );
 
-    // Individually shaped tail feathers.
-    for (var i = -2; i <= 2; i++) {
-      final x = i * 8.0;
-      final tail = Path()
-        ..moveTo(c.dx - 18 + x * .2, c.dy + 38)
-        ..quadraticBezierTo(c.dx - 17 + x, c.dy + 75, c.dx + x * 1.5, c.dy + 101)
-        ..quadraticBezierTo(c.dx + 7 + x, c.dy + 70, c.dx + 13 + x * .3, c.dy + 39)
+    void cube(int x, int y, Color color, {double lift = 0, double scale = 1}) {
+      final center = origin + Offset(x * _step, y * _step + lift);
+      final halfWidth = 3.55 * scale;
+      final topHeight = 2.8 * scale;
+      final sideHeight = 4.4 * scale;
+      final top = Path()
+        ..moveTo(center.dx, center.dy - topHeight)
+        ..lineTo(center.dx + halfWidth, center.dy - topHeight * .42)
+        ..lineTo(center.dx, center.dy + topHeight * .16)
+        ..lineTo(center.dx - halfWidth, center.dy - topHeight * .42)
         ..close();
-      canvas.drawPath(tail, i.isEven ? dark : body);
-      canvas.drawPath(tail, glint);
+      final left = Path()
+        ..moveTo(center.dx - halfWidth, center.dy - topHeight * .42)
+        ..lineTo(center.dx, center.dy + topHeight * .16)
+        ..lineTo(center.dx, center.dy + sideHeight)
+        ..lineTo(center.dx - halfWidth, center.dy + sideHeight * .48)
+        ..close();
+      final right = Path()
+        ..moveTo(center.dx, center.dy + topHeight * .16)
+        ..lineTo(center.dx + halfWidth, center.dy - topHeight * .42)
+        ..lineTo(center.dx + halfWidth, center.dy + sideHeight * .48)
+        ..lineTo(center.dx, center.dy + sideHeight)
+        ..close();
+
+      Color shade(double factor) => Color.fromARGB(
+        color.alpha,
+        (color.red * factor).round().clamp(0, 255).toInt(),
+        (color.green * factor).round().clamp(0, 255).toInt(),
+        (color.blue * factor).round().clamp(0, 255).toInt(),
+      );
+      canvas.drawPath(left, Paint()..color = shade(.62));
+      canvas.drawPath(right, Paint()..color = shade(.84));
+      canvas.drawPath(top, Paint()..color = Color.lerp(color, const Color(0xFF9DB6D8), .2)!);
+      canvas.drawPath(
+        top,
+        Paint()
+          ..color = const Color(0x557E9EC6)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = .45,
+      );
     }
 
-    // Breast and layered plumage.
-    canvas.drawOval(Rect.fromCenter(center: c.translate(-2, 24), width: 73, height: 106), body);
-    canvas.save();
-    canvas.translate(c.dx, c.dy);
-    canvas.rotate(-.12);
-    canvas.drawOval(Rect.fromCenter(center: const Offset(-2, 23), width: 51, height: 77), dark);
-    for (var row = 0; row < 5; row++) {
-      for (var col = -2; col <= 2; col++) {
-        final f = Path()
-          ..moveTo(col * 7.0 - 8, row * 12.0 + 1)
-          ..quadraticBezierTo(col * 7.0, row * 12.0 + 7, col * 7.0 + 5, row * 12.0 + 14)
-          ..quadraticBezierTo(col * 7.0 - 2, row * 12.0 + 10, col * 7.0 - 8, row * 12.0 + 1)
-          ..close();
-        canvas.drawPath(f, Paint()..color = const Color(0xFF172131).withOpacity(.68));
+    const ink = Color(0xFF0A111B);
+    const shadow = Color(0xFF101B29);
+    const mid = Color(0xFF1A2A3E);
+    const blue = Color(0xFF263C56);
+    final flap = (wing * 2 - 1) * 4.0;
+
+    // Tail feathers trail down and back in a small fan of shaded blocks.
+    for (var feather = -2; feather <= 2; feather++) {
+      for (var segment = 0; segment < 6; segment++) {
+        final x = 12 - segment + feather;
+        final y = 16 + segment + (feather * segment * .18).round();
+        cube(x, y, segment.isEven ? shadow : mid);
       }
     }
-    canvas.restore();
 
-    // Wing articulation and separated primary feathers.
-    final flap = (wing * 2 - 1) * .62;
-    canvas.save();
-    canvas.translate(c.dx - 25, c.dy + 3);
-    canvas.rotate(-.18 - flap);
-    final wingShape = Path()
-      ..moveTo(0, 0)
-      ..quadraticBezierTo(-28, -28, -81, -61)
-      ..quadraticBezierTo(-73, -15, -58, 18)
-      ..quadraticBezierTo(-39, 43, -4, 39)
-      ..close();
-    canvas.drawPath(wingShape, dark);
-    for (var i = 0; i < 7; i++) {
-      final d = i * 8.0;
-      final feather = Path()
-        ..moveTo(-7 - d * .48, 8 + d * .12)
-        ..quadraticBezierTo(-28 - d, -10 - d * .55, -42 - d * 1.15, -38 - d * .9)
-        ..quadraticBezierTo(-35 - d * .65, -5 + d * .6, -7 - d * .48, 8 + d * .12)
-        ..close();
-      canvas.drawPath(feather, Paint()..color = i.isEven ? const Color(0xFF1A2638) : const Color(0xFF0D1420));
-      canvas.drawPath(feather, glint);
+    // Far wing sits behind the body and lifts as the near wing folds.
+    for (var dx = -9; dx <= 1; dx++) {
+      final progress = (dx + 9) / 10;
+      final centerY = 11 + (progress * 2).round() - (flap * .62).round();
+      final spread = 1 + (progress * 1.7).round();
+      for (var dy = -spread; dy <= spread; dy++) {
+        if (dx < -6 && dy.abs() == spread && dy > 0) continue;
+        cube(15 + dx, centerY + dy, dy < 0 ? blue : shadow);
+      }
     }
-    canvas.restore();
 
-    // Far wing edge.
-    final farWing = Path()
-      ..moveTo(c.dx + 2, c.dy + 4)
-      ..quadraticBezierTo(c.dx + 39, c.dy - 30 + flap * 9, c.dx + 72, c.dy - 48 + flap * 13)
-      ..quadraticBezierTo(c.dx + 60, c.dy + 4, c.dx + 30, c.dy + 39)
-      ..close();
-    canvas.drawPath(farWing, Paint()..color = const Color(0xFF101927));
-    canvas.drawPath(farWing, glint);
-
-    // Head, hooked beak and reflective eye.
-    final head = c.translate(17, -43);
-    canvas.drawCircle(head, 28, body);
-    final beak = Path()
-      ..moveTo(head.dx + 20, head.dy - 7)
-      ..quadraticBezierTo(head.dx + 43, head.dy - 2, head.dx + 54, head.dy + 3)
-      ..quadraticBezierTo(head.dx + 43, head.dy + 10, head.dx + 24, head.dy + 11)
-      ..quadraticBezierTo(head.dx + 31, head.dy + 16, head.dx + 25, head.dy + 19)
-      ..quadraticBezierTo(head.dx + 29, head.dy + 8, head.dx + 20, head.dy - 7)
-      ..close();
-    canvas.drawPath(beak, Paint()..color = const Color(0xFF030509));
-    canvas.drawCircle(head.translate(14, -7), 4.2, Paint()..color = const Color(0xFFE5D7B5));
-    canvas.drawCircle(head.translate(15, -7), 2.2, Paint()..color = const Color(0xFF05070B));
-    canvas.drawCircle(head.translate(15.8, -7.8), .8, Paint()..color = Colors.white);
-
-    // Feet remain tucked during flight.
-    final feet = Paint()..color = const Color(0xFF242B36)..strokeWidth = 2.4..strokeCap = StrokeCap.round;
-    for (var i = 0; i < 2; i++) {
-      final x = c.dx - 10 + i * 17;
-      canvas.drawLine(Offset(x, c.dy + 65), Offset(x + 5, c.dy + 73), feet);
-      canvas.drawLine(Offset(x + 5, c.dy + 73), Offset(x + 12, c.dy + 70), feet);
+    // Rounded torso, built as overlapping voxel rows with a blue sheen.
+    for (var y = 12; y <= 18; y++) {
+      for (var x = 10; x <= 21; x++) {
+        final nx = (x - 15.4) / 5.8;
+        final ny = (y - 15.0) / 3.5;
+        if (nx * nx + ny * ny > 1) continue;
+        final color = (x + y) % 5 == 0 ? blue : ((y > 16) ? ink : mid);
+        cube(x, y, color);
+      }
     }
+    // Small stepped head, tucked into the shoulder line.
+    for (var y = -2; y <= 2; y++) {
+      for (var x = -2; x <= 2; x++) {
+        if (x * x + y * y <= 5) {
+          cube(21 + x, 10 + y, (x + y) % 3 == 0 ? blue : mid);
+        }
+      }
+    }
+
+    // Short hooked beak and a single warm, square eye.
+    cube(24, 10, ink);
+    cube(25, 10, ink);
+    cube(24, 11, shadow);
+    cube(25, 11, ink);
+    cube(22, 8, const Color(0xFFE6C981), scale: .62);
+    cube(22, 8, const Color(0xFF11131A), scale: .24);
+
+    // Near wing has broad coverts and separated feather tips.
+    for (var dx = -12; dx <= 0; dx++) {
+      final progress = (dx + 12) / 12;
+      final centerY = 12 + (progress * 3).round() + (flap * (1 - progress * .35)).round();
+      final spread = 1 + (progress * 2.6).round();
+      for (var dy = -spread; dy <= spread; dy++) {
+        if (dx < -8 && dy.abs() == spread && dy > 0) continue;
+        final color = dy < 0 ? blue : ((dx + dy).isEven ? mid : shadow);
+        cube(14 + dx, centerY + dy, color);
+      }
+    }
+    // Five stepped primaries keep the silhouette readable while flapping.
+    for (var feather = 0; feather < 5; feather++) {
+      final x = 2 + feather * 2;
+      final y = 8 + feather;
+      for (var segment = 0; segment < 3; segment++) {
+        cube(x + segment, y - segment + (flap * .55).round(), segment == 0 ? blue : shadow);
+      }
+    }
+
+    // Folded feet are just visible beneath the tail of the body.
+    cube(15, 20, shadow, scale: .78);
+    cube(16, 21, mid, scale: .7);
+    cube(19, 19, shadow, scale: .78);
+    cube(20, 20, mid, scale: .7);
   }
 
   @override
