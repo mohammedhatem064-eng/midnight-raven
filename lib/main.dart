@@ -5,46 +5,12 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:screen_retriever/screen_retriever.dart';
-import 'package:system_hotkeys/system_hotkeys.dart';
 import 'package:window_manager/window_manager.dart';
 import 'assistant_panel.dart';
-
-final ValueNotifier<int> ravenPanelHotkeySignal = ValueNotifier<int>(0);
-final ValueNotifier<String> ravenPanelHotkeyStatus = ValueNotifier<String>('جارٍ تسجيل الاختصار...');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await windowManager.ensureInitialized();
-  // Listen before registering so the first shortcut event cannot be missed.
-  SystemHotkeys.events.listen((event) {
-    if (event.id == 'toggle_raven_panel') {
-      ravenPanelHotkeySignal.value++;
-    }
-  });
-
-  // A previous registration may not exist (for example, on first launch).
-  // Keep that cleanup failure separate so it never prevents registration.
-  try {
-    await SystemHotkeys.unregister('toggle_raven_panel');
-  } catch (_) {}
-
-  try {
-    final hotkeyResult = await SystemHotkeys.register(
-      'toggle_raven_panel',
-      const HotKey(
-        key: PhysicalKeyboardKey.keyV,
-        modifiers: {HotKeyModifier.control, HotKeyModifier.alt},
-      ),
-    );
-    ravenPanelHotkeyStatus.value = switch (hotkeyResult) {
-      HotKeyResult.bound => 'اختصار Ctrl + Alt + V جاهز',
-      HotKeyResult.conflict => 'الاختصار مستخدم من برنامج آخر؛ جرّب إغلاقه',
-      HotKeyResult.unsupported => 'الاختصار غير مدعوم على هذا الجهاز',
-      HotKeyResult.declined => 'لم يتم السماح بتسجيل الاختصار',
-    };
-  } catch (_) {
-    ravenPanelHotkeyStatus.value = 'تعذر تسجيل الاختصار؛ يمكنك فتح الغراب بالضغط عليه';
-  }
   const options = WindowOptions(
     size: Size(330, 390),
     center: true,
@@ -104,6 +70,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   bool _assistantMode = false;
   bool _moving = true;
   bool _loading = false;
+  bool _windowMoveInProgress = false;
   bool _playing = false;
   int _surah = 1;
   int _request = 0;
@@ -116,7 +83,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _initializeRoaming();
-    ravenPanelHotkeySignal.addListener(_handleGlobalHotkey);
     _complete = _player.onPlayerComplete.listen((_) {
       if (mounted) setState(() => _playing = false);
     });
@@ -150,15 +116,10 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     if (!_panelOpen && _moving) _startWandering();
   }
 
-  void _handleGlobalHotkey() {
-    if (!mounted) return;
-    _togglePanel();
-  }
-
   void _startWandering() {
     _wanderTimer?.cancel();
     if (!mounted || _panelOpen || !_moving) return;
-    _wanderTimer = Timer.periodic(const Duration(milliseconds: 100), (_) => _wander());
+    _wanderTimer = Timer.periodic(const Duration(milliseconds: 100), (_) { unawaited(_wander()); });
   }
 
   void _toggleMovement() {
@@ -171,8 +132,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     }
   }
 
-  void _wander() {
-    if (!mounted || _panelOpen || !_moving) return;
+  Future<void> _wander() async {
+    if (!mounted || _panelOpen || _panelTransition || !_moving || _windowMoveInProgress) return;
     final maxX = math.max(0.0, _screen.width - 340).toDouble();
     final maxY = math.max(0.0, _screen.height - 400).toDouble();
     var next = _position + _direction * 2.0;
@@ -185,9 +146,14 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       next = Offset(next.dx, next.dy.clamp(0.0, maxY).toDouble());
     }
     _position = next;
-    // Move the compact transparent window itself, so the raven remains above
-    // ordinary application windows instead of being confined to the desktop.
-    windowManager.setPosition(_position);
+    _windowMoveInProgress = true;
+    try {
+      await windowManager.setPosition(_position);
+    } catch (_) {
+      // Ignore transient native window errors instead of stopping the app.
+    } finally {
+      _windowMoveInProgress = false;
+    }
   }
 
   Future<void> _loadSurahNames() async {
@@ -217,6 +183,13 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     }
   }
 
+  Future<void> _changeSurah(int surah) async {
+    try { await _player.stop(); } catch (_) {}
+    if (!mounted) return;
+    setState(() => _playing = false);
+    await _loadSurah(surah);
+  }
+
   Future<void> _toggleAudio() async {
     try {
       if (_playing) {
@@ -237,6 +210,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     final wasOpen = _panelOpen;
     final opening = !wasOpen;
     final oldPosition = _position;
+    _wanderTimer?.cancel();
+    _wanderTimer = null;
     final windowSize = opening ? const Size(370, 570) : const Size(330, 390);
     final nextPosition = _clampedPosition(_position, windowSize);
 
@@ -248,6 +223,9 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     }
 
     try {
+      while (_windowMoveInProgress) {
+        await Future<void>.delayed(const Duration(milliseconds: 12));
+      }
       await windowManager.setSize(windowSize);
       await windowManager.setPosition(nextPosition);
       if (!mounted) return;
@@ -293,7 +271,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
 
   @override
   void dispose() {
-    ravenPanelHotkeySignal.removeListener(_handleGlobalHotkey);
     _wanderTimer?.cancel();
     _complete?.cancel();
     _player.dispose();
@@ -315,7 +292,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
               _position + d.delta,
               const Size(330, 390),
             );
-            windowManager.setPosition(_position);
+            windowManager.setPosition(_position).catchError((_) {});
           },
           onPanEnd: (_) {
             _startWandering();
@@ -379,7 +356,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         ),
         items: List.generate(114, (i) => DropdownMenuItem(value: i + 1,
           child: Text(_surahNames.length > i ? _surahNames[i] : 'سورة رقم ${i + 1}', style: const TextStyle(fontSize: 12)))),
-        onChanged: (v) { if (v != null) { _player.stop(); setState(() => _playing = false); _loadSurah(v); } },
+        onChanged: (v) { if (v != null) unawaited(_changeSurah(v)); },
       ),
       const SizedBox(height: 9),
       Expanded(child: Container(
@@ -406,14 +383,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         }, icon: const Icon(Icons.stop_rounded)),
       ]),
       const SizedBox(height: 3),
-      ValueListenableBuilder<String>(
-        valueListenable: ravenPanelHotkeyStatus,
-        builder: (_, status, __) => Text(
-          status,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 9, color: muted),
-        ),
-      ),
+      const Text('الغراب بيتحرك بهدوء فوق نوافذ سطح المكتب.',
+        textAlign: TextAlign.center, style: TextStyle(fontSize: 9, color: muted)),
       Row(children: [
         const Icon(Icons.open_with, size: 13, color: muted),
         const SizedBox(width: 5),
@@ -429,27 +400,115 @@ class RavenPetPainter extends CustomPainter {
   RavenPetPainter({required this.wing, required this.bob});
   final double wing;
   final double bob;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final c = Offset(size.width / 2, size.height / 2 + (bob - .5) * 7);
-    final glow = Paint()..color = const Color(0x337E9BC5);
-    canvas.drawCircle(c.translate(0, 8), 82, glow);
-    final body = Paint()..color = const Color(0xFF05070D);
-    final feather = Paint()..color = const Color(0xFF1B2637);
-    canvas.drawOval(Rect.fromCenter(center: c.translate(-2, 32), width: 100, height: 125), body);
-    canvas.drawOval(Rect.fromCenter(center: c.translate(-2, 13), width: 67, height: 88), feather);
-    canvas.drawCircle(c.translate(9, -43), 43, body);
-    final beak = Path()..moveTo(c.dx + 44, c.dy - 48)..lineTo(c.dx + 94, c.dy - 30)..lineTo(c.dx + 45, c.dy - 20)..close();
-    canvas.drawPath(beak, Paint()..color = const Color(0xFF080B12));
-    final wingPath = Path()..moveTo(c.dx - 48, c.dy + 5)
-      ..quadraticBezierTo(c.dx - 8, c.dy - 35 - wing * 28, c.dx + 29, c.dy + 26)
-      ..quadraticBezierTo(c.dx - 9, c.dy + 63, c.dx - 48, c.dy + 5)..close();
-    canvas.drawPath(wingPath, Paint()..color = const Color(0xFF0B111D));
-    canvas.drawCircle(c.translate(28, -48), 6, Paint()..color = const Color(0xFFEAF0FA));
-    canvas.drawCircle(c.translate(30, -48), 3, Paint()..color = const Color(0xFF080D18));
-    canvas.drawOval(Rect.fromCenter(center: c.translate(0, 96), width: 82, height: 11),
-      Paint()..color = Colors.black.withOpacity(.25));
+    final c = Offset(size.width * .5, size.height * .49 + (bob - .5) * 5);
+    final body = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFF344052), Color(0xFF111722), Color(0xFF030509)],
+      ).createShader(Rect.fromCenter(center: c, width: 120, height: 150));
+    final dark = Paint()..color = const Color(0xFF080D15);
+    final glint = Paint()
+      ..color = const Color(0xFF71839B).withOpacity(.38)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round;
+
+    canvas.drawCircle(c.translate(0, 5), 78,
+      Paint()..color = const Color(0x1C8CA9D2));
+    canvas.drawOval(Rect.fromCenter(center: c.translate(0, 87), width: 82, height: 9),
+      Paint()..color = Colors.black.withOpacity(.22));
+
+    // Individually shaped tail feathers.
+    for (var i = -2; i <= 2; i++) {
+      final x = i * 8.0;
+      final tail = Path()
+        ..moveTo(c.dx - 18 + x * .2, c.dy + 38)
+        ..quadraticBezierTo(c.dx - 17 + x, c.dy + 75, c.dx + x * 1.5, c.dy + 101)
+        ..quadraticBezierTo(c.dx + 7 + x, c.dy + 70, c.dx + 13 + x * .3, c.dy + 39)
+        ..close();
+      canvas.drawPath(tail, i.isEven ? dark : body);
+      canvas.drawPath(tail, glint);
+    }
+
+    // Breast and layered plumage.
+    canvas.drawOval(Rect.fromCenter(center: c.translate(-2, 24), width: 73, height: 106), body);
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(-.12);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(-2, 23), width: 51, height: 77), dark);
+    for (var row = 0; row < 5; row++) {
+      for (var col = -2; col <= 2; col++) {
+        final f = Path()
+          ..moveTo(col * 7.0 - 8, row * 12.0 + 1)
+          ..quadraticBezierTo(col * 7.0, row * 12.0 + 7, col * 7.0 + 5, row * 12.0 + 14)
+          ..quadraticBezierTo(col * 7.0 - 2, row * 12.0 + 10, col * 7.0 - 8, row * 12.0 + 1)
+          ..close();
+        canvas.drawPath(f, Paint()..color = const Color(0xFF172131).withOpacity(.68));
+      }
+    }
+    canvas.restore();
+
+    // Wing articulation and separated primary feathers.
+    final flap = (wing * 2 - 1) * .62;
+    canvas.save();
+    canvas.translate(c.dx - 25, c.dy + 3);
+    canvas.rotate(-.18 - flap);
+    final wingShape = Path()
+      ..moveTo(0, 0)
+      ..quadraticBezierTo(-28, -28, -81, -61)
+      ..quadraticBezierTo(-73, -15, -58, 18)
+      ..quadraticBezierTo(-39, 43, -4, 39)
+      ..close();
+    canvas.drawPath(wingShape, dark);
+    for (var i = 0; i < 7; i++) {
+      final d = i * 8.0;
+      final feather = Path()
+        ..moveTo(-7 - d * .48, 8 + d * .12)
+        ..quadraticBezierTo(-28 - d, -10 - d * .55, -42 - d * 1.15, -38 - d * .9)
+        ..quadraticBezierTo(-35 - d * .65, -5 + d * .6, -7 - d * .48, 8 + d * .12)
+        ..close();
+      canvas.drawPath(feather, Paint()..color = i.isEven ? const Color(0xFF1A2638) : const Color(0xFF0D1420));
+      canvas.drawPath(feather, glint);
+    }
+    canvas.restore();
+
+    // Far wing edge.
+    final farWing = Path()
+      ..moveTo(c.dx + 2, c.dy + 4)
+      ..quadraticBezierTo(c.dx + 39, c.dy - 30 + flap * 9, c.dx + 72, c.dy - 48 + flap * 13)
+      ..quadraticBezierTo(c.dx + 60, c.dy + 4, c.dx + 30, c.dy + 39)
+      ..close();
+    canvas.drawPath(farWing, Paint()..color = const Color(0xFF101927));
+    canvas.drawPath(farWing, glint);
+
+    // Head, hooked beak and reflective eye.
+    final head = c.translate(17, -43);
+    canvas.drawCircle(head, 28, body);
+    final beak = Path()
+      ..moveTo(head.dx + 20, head.dy - 7)
+      ..quadraticBezierTo(head.dx + 43, head.dy - 2, head.dx + 54, head.dy + 3)
+      ..quadraticBezierTo(head.dx + 43, head.dy + 10, head.dx + 24, head.dy + 11)
+      ..quadraticBezierTo(head.dx + 31, head.dy + 16, head.dx + 25, head.dy + 19)
+      ..quadraticBezierTo(head.dx + 29, head.dy + 8, head.dx + 20, head.dy - 7)
+      ..close();
+    canvas.drawPath(beak, Paint()..color = const Color(0xFF030509));
+    canvas.drawCircle(head.translate(14, -7), 4.2, Paint()..color = const Color(0xFFE5D7B5));
+    canvas.drawCircle(head.translate(15, -7), 2.2, Paint()..color = const Color(0xFF05070B));
+    canvas.drawCircle(head.translate(15.8, -7.8), .8, Paint()..color = Colors.white);
+
+    // Feet remain tucked during flight.
+    final feet = Paint()..color = const Color(0xFF242B36)..strokeWidth = 2.4..strokeCap = StrokeCap.round;
+    for (var i = 0; i < 2; i++) {
+      final x = c.dx - 10 + i * 17;
+      canvas.drawLine(Offset(x, c.dy + 65), Offset(x + 5, c.dy + 73), feet);
+      canvas.drawLine(Offset(x + 5, c.dy + 73), Offset(x + 12, c.dy + 70), feet);
+    }
   }
+
   @override
   bool shouldRepaint(covariant RavenPetPainter old) => old.wing != wing || old.bob != bob;
 }
