@@ -7,6 +7,7 @@ Midnight Raven is a Windows desktop pet: a small animated black raven that wande
 - A compact, transparent, always-on-top window instead of a full-screen wallpaper.
 - The raven wanders around the primary display and can be dragged by the mouse.
 - Click the raven to open or close its service panel.
+- Press **Ctrl + Alt + V** anywhere in Windows to open or close the raven panel; the app reports if the shortcut is already in use.
 - The panel includes Quran surah selection, Arabic text, and Alafasy recitation playback.
 - A voice companion panel supports Arabic speech input and spoken replies when Windows speech services are available.
 - The first desktop commands are intentionally limited to opening Notepad, Calculator, File Explorer, YouTube, and Google. It does not execute arbitrary shell commands or modify/delete files.
