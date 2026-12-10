@@ -1,0 +1,204 @@
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
+import 'package:url_launcher/url_launcher.dart';
+
+const _muted = Color(0xFF9AA8BD);
+const _accent = Color(0xFF9EB4D2);
+
+class AssistantPanel extends StatefulWidget {
+  const AssistantPanel({super.key, required this.onBack});
+  final VoidCallback onBack;
+
+  @override
+  State<AssistantPanel> createState() => _AssistantPanelState();
+}
+
+class _AssistantPanelState extends State<AssistantPanel> {
+  final _speech = stt.SpeechToText();
+  final _tts = FlutterTts();
+  final _input = TextEditingController();
+  bool _listening = false;
+  String _reply = 'أهلًا بيك! أنا الغراب. اكتبلي أو اضغط الميكروفون واتكلم.';
+
+  @override
+  void initState() {
+    super.initState();
+    _setupVoice();
+  }
+
+  Future<void> _setupVoice() async {
+    try {
+      await _tts.setLanguage('ar-EG');
+      await _tts.setSpeechRate(0.48);
+      await _tts.setVolume(1.0);
+    } catch (_) {}
+  }
+
+  Future<void> _speak(String value) async {
+    try {
+      await _tts.stop();
+      await _tts.speak(value);
+    } catch (_) {}
+  }
+
+  Future<void> _listen() async {
+    try {
+      final available = await _speech.initialize(
+        onStatus: (status) {
+          if (mounted) setState(() => _listening = status == 'listening');
+        },
+        onError: (_) {
+          if (mounted) {
+            setState(() {
+              _listening = false;
+              _reply = 'مش قادر أسمعك. راجع إذن الميكروفون وإعدادات التعرف على الكلام في ويندوز.';
+            });
+          }
+        },
+      );
+      if (!available) {
+        setState(() => _reply = 'التعرف على الصوت مش متاح على الجهاز حاليًا. تقدر تكتبلي بدل الكلام.');
+        return;
+      }
+      setState(() => _listening = true);
+      await _speech.listen(
+        localeId: 'ar-EG',
+        onResult: (result) {
+          _input.text = result.recognizedWords;
+          if (result.finalResult) {
+            setState(() => _listening = false);
+            _handle(_input.text);
+          }
+        },
+      );
+    } catch (_) {
+      if (mounted) setState(() {
+        _listening = false;
+        _reply = 'حصلت مشكلة في تشغيل الميكروفون.';
+      });
+    }
+  }
+
+  Future<void> _handle(String raw) async {
+    final message = raw.trim().toLowerCase();
+    if (message.isEmpty) return;
+    String answer;
+    try {
+      if (message.contains('افتح') && (message.contains('المفكرة') || message.contains('نوت باد'))) {
+        await Process.start('notepad.exe', []);
+        answer = 'فتحتلك المفكرة.';
+      } else if (message.contains('افتح') && (message.contains('الحاسبة') || message.contains('الآلة الحاسبة'))) {
+        await Process.start('calc.exe', []);
+        answer = 'الحاسبة اتفتحت.';
+      } else if (message.contains('افتح') && (message.contains('الملفات') || message.contains('مستكشف الملفات'))) {
+        await Process.start('explorer.exe', []);
+        answer = 'فتحت مستكشف الملفات.';
+      } else if (message.contains('افتح') && (message.contains('يوتيوب') || message.contains('youtube'))) {
+        await launchUrl(Uri.parse('https://www.youtube.com'), mode: LaunchMode.externalApplication);
+        answer = 'فتحت يوتيوب في المتصفح.';
+      } else if (message.contains('افتح') && (message.contains('جوجل') || message.contains('google'))) {
+        await launchUrl(Uri.parse('https://www.google.com'), mode: LaunchMode.externalApplication);
+        answer = 'فتحت جوجل في المتصفح.';
+      } else if (message.contains('السلام') || message.contains('ازيك') || message.contains('إزيك')) {
+        answer = 'وعليكم السلام! أنا موجود. تحب نعمل إيه النهارده؟';
+      } else if (message.contains('اسمك')) {
+        answer = 'أنا Midnight Raven، رفيقك المساعد على سطح المكتب.';
+      } else if (message.contains('شكرا') || message.contains('شكرًا')) {
+        answer = 'العفو! تحت أمرك.';
+      } else {
+        answer = 'سمعتك: "$raw". أقدر حاليًا أفتح المفكرة والحاسبة ومستكشف الملفات ويوتيوب وجوجل. المحادثة المفتوحة وفهم المواضيع بعمق محتاجين ربط محرك ذكاء اصطناعي.';
+      }
+    } catch (_) {
+      answer = 'معرفتش أنفذ الطلب. اتأكد إن البرنامج أو المتصفح متاح.';
+    }
+    if (!mounted) return;
+    setState(() => _reply = answer);
+    await _speak(answer);
+  }
+
+  @override
+  void dispose() {
+    _speech.cancel();
+    _tts.stop();
+    _input.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Row(children: const [
+        Icon(Icons.record_voice_over_rounded, color: _accent, size: 18),
+        SizedBox(width: 7),
+        Text('المساعد الصوتي', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+      ]),
+      const SizedBox(height: 10),
+      Expanded(
+        child: Container(
+          padding: const EdgeInsets.all(13),
+          decoration: BoxDecoration(
+            color: Colors.white.withOpacity(.055),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: SingleChildScrollView(
+            child: Text(_reply, textDirection: TextDirection.rtl,
+              style: const TextStyle(fontSize: 13, height: 1.8)),
+          ),
+        ),
+      ),
+      const SizedBox(height: 9),
+      const Text('جرّب تقول: افتح المفكرة • افتح الحاسبة • افتح الملفات • افتح يوتيوب',
+        textDirection: TextDirection.rtl,
+        style: TextStyle(fontSize: 10, color: _muted, height: 1.7)),
+      const SizedBox(height: 8),
+      TextField(
+        controller: _input,
+        textDirection: TextDirection.rtl,
+        style: const TextStyle(fontSize: 12),
+        decoration: InputDecoration(
+          hintText: 'اكتب للغراب...',
+          hintTextDirection: TextDirection.rtl,
+          filled: true,
+          fillColor: Colors.white.withOpacity(.06),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        ),
+        onSubmitted: _handle,
+      ),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(child: FilledButton.icon(
+          onPressed: () => _handle(_input.text),
+          icon: const Icon(Icons.send_rounded, size: 16),
+          label: const Text('إرسال'),
+        )),
+        const SizedBox(width: 7),
+        IconButton.filledTonal(
+          tooltip: _listening ? 'إيقاف الاستماع' : 'اتكلم',
+          onPressed: _listening ? () async {
+            await _speech.stop();
+            if (mounted) setState(() => _listening = false);
+          } : _listen,
+          icon: Icon(_listening ? Icons.mic : Icons.mic_none_rounded),
+        ),
+        IconButton.filledTonal(
+          tooltip: 'اقرأ الرد',
+          onPressed: () => _speak(_reply),
+          icon: const Icon(Icons.volume_up_rounded),
+        ),
+      ]),
+      const SizedBox(height: 7),
+      TextButton.icon(
+        onPressed: widget.onBack,
+        icon: const Icon(Icons.arrow_back, size: 15),
+        label: const Text('الرجوع للقرآن'),
+      ),
+      const Text('الأوامر المتاحة محددة وآمنة؛ لا ينفّذ أوامر نظام عشوائية.',
+        textDirection: TextDirection.rtl, textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 9, color: _muted)),
+    ],
+  );
+}
