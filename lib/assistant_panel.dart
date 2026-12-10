@@ -68,9 +68,22 @@ class _AssistantPanelState extends State<AssistantPanel> {
         setState(() => _reply = 'التعرف على الصوت مش متاح على الجهاز حاليًا. تقدر تكتبلي بدل الكلام.');
         return;
       }
+      final locales = await _speech.locales();
+      final arabicLocale = locales.where(
+        (locale) => locale.localeId.toLowerCase() == 'ar-eg',
+      ).firstOrNull ?? locales.where(
+        (locale) => locale.localeId.toLowerCase().startsWith('ar'),
+      ).firstOrNull;
+      if (arabicLocale == null) {
+        setState(() {
+          _listening = false;
+          _reply = 'مفيش حزمة تعرّف صوت عربي مثبتة في ويندوز. تقدر تكتبلي بدل الكلام أو تثبّت دعم الكلام العربي من إعدادات اللغة.';
+        });
+        return;
+      }
       setState(() => _listening = true);
       await _speech.listen(
-        localeId: 'ar-EG',
+        localeId: arabicLocale.localeId,
         onResult: (result) {
           if (!mounted) return;
           _input.text = result.recognizedWords;
