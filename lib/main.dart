@@ -314,7 +314,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
           child: AnimatedBuilder(
             animation: Listenable.merge([_wing, _float]),
             builder: (_, __) => CustomPaint(
-              size: const Size(210, 210),
+              size: const Size(280, 280),
               painter: RavenPetPainter(wing: _wing.value, bob: _float.value),
             ),
           ),
@@ -426,15 +426,30 @@ class RavenPetPainter extends CustomPainter {
       ).createShader(Rect.fromCenter(center: c, width: 120, height: 150));
     final dark = Paint()..color = const Color(0xFF080D15);
     final glint = Paint()
-      ..color = const Color(0xFF71839B).withOpacity(.38)
+      ..color = const Color(0xFF8FAFD8).withOpacity(.58)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.1
       ..strokeCap = StrokeCap.round;
 
-    canvas.drawCircle(c.translate(0, 5), 78,
-      Paint()..color = const Color(0x1C8CA9D2));
-    canvas.drawOval(Rect.fromCenter(center: c.translate(0, 87), width: 82, height: 9),
-      Paint()..color = Colors.black.withOpacity(.22));
+    // A soft, layered blue-black glow gives the bird depth without a flat badge.
+    final auraBounds = Rect.fromCenter(
+      center: c.translate(0, 5),
+      width: 236,
+      height: 236,
+    );
+    final aura = Paint()
+      ..shader = const RadialGradient(
+        colors: [
+          Color(0x3B7899C8),
+          Color(0x247895C0),
+          Color(0x0D7895C0),
+          Colors.transparent,
+        ],
+        stops: [0, .42, .72, 1],
+      ).createShader(auraBounds);
+    canvas.drawOval(auraBounds, aura);
+    canvas.drawOval(Rect.fromCenter(center: c.translate(0, 87), width: 96, height: 11),
+      Paint()..color = Colors.black.withOpacity(.28));
 
     // Individually shaped tail feathers.
     for (var i = -2; i <= 2; i++) {
