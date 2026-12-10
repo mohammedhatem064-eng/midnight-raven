@@ -72,7 +72,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   bool _playing = false;
   int _surah = 1;
   int _request = 0;
-  String _surahName = 'الفاتحة';
   String? _error;
   List<String> _surahNames = [];
   List<String> _verses = [];
@@ -138,7 +137,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       final d = (jsonDecode(r.body) as Map<String, dynamic>)['data'] as Map<String, dynamic>;
       if (!mounted || id != _request) return;
       setState(() {
-        _surahName = d['name'] as String? ?? 'سورة $n';
         _verses = (d['ayahs'] as List).map((a) => (a as Map<String, dynamic>)['text'] as String).toList();
         _loading = false;
       });
