@@ -177,8 +177,11 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     _wanderTimer = Timer.periodic(const Duration(milliseconds: 55), (_) { unawaited(_wander()); });
   }
 
-  void _toggleMovement() {
-    setState(() => _moving = !_moving);
+  void _setMovement(bool moving) {
+    if (!mounted || _moving == moving) return;
+    setState(() => _moving = moving);
+    _destination = null;
+    _restTicks = 0;
     if (_moving) {
       _startWandering();
     } else {
@@ -186,6 +189,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       _wanderTimer = null;
     }
   }
+
+  void _toggleMovement() => _setMovement(!_moving);
 
   Offset _choosePerchPosition() {
     final bounds = _visibleApplicationBounds().where((rect) {
@@ -360,7 +365,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       _position = oldPosition;
       try {
         await windowManager.setSize(
-          wasOpen ? const Size(370, 570) : const Size(330, 390),
+          wasOpen ? const Size(370, 570) : _petWindowSize,
         );
         await windowManager.setPosition(oldPosition);
       } catch (_) {}
@@ -400,7 +405,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
             _wanderTimer?.cancel();
             _position = _clampedPosition(
               _position + d.delta,
-              const Size(330, 390),
+              _petWindowSize,
             );
             windowManager.setPosition(_position).catchError((_) {});
           },
@@ -433,6 +438,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 24, spreadRadius: 2)],
     ),
     child: _assistantMode ? AssistantPanel(
+      onMovementChanged: _setMovement,
       onBack: () => setState(() => _assistantMode = false),
       onClose: _togglePanel,
     ) : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
