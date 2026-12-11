@@ -129,10 +129,37 @@ class _AssistantPanelState extends State<AssistantPanel> {
       } else if (message.contains('افتح') && (message.contains('الملفات') || message.contains('مستكشف الملفات'))) {
         await Process.start('explorer.exe', []);
         answer = 'فتحت مستكشف الملفات.';
-      } else if (message.contains('افتح') && (message.contains('يوتيوب') || message.contains('youtube'))) {
-        final opened = await launchUrl(Uri.parse('https://www.youtube.com'), mode: LaunchMode.externalApplication);
+      } else if (message.contains('سبوتيفاي') || message.contains('spotify')) {
+        final search = raw.replaceAll(
+          RegExp(r'(?:افتح|شغل|شغّل|ابحث عن|ابحث|دور على|دور|عن|على|في|أغنية|اغنية|سبوتيفاي|spotify)', caseSensitive: false),
+          ' ',
+        ).trim();
+        final uri = search.isEmpty
+            ? Uri.parse('https://open.spotify.com')
+            : Uri.parse('https://open.spotify.com/search/${Uri.encodeComponent(search)}');
+        final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!opened) throw Exception('Could not open Spotify');
+        answer = search.isEmpty
+            ? 'فتحت Spotify. سجّل دخولك هناك لو حابب.'
+            : 'دورتلك على Spotify عن: $search. اختار الأغنية من الصفحة عشان تشغلها.';
+      } else if (message.contains('يوتيوب') || message.contains('youtube')) {
+        final search = raw.replaceAll(
+          RegExp(r'(?:افتح|شغل|شغّل|ابحث عن|ابحث|دور على|دور|عن|على|في|فيديو|يوتيوب|youtube)', caseSensitive: false),
+          ' ',
+        ).trim();
+        final uri = search.isEmpty
+            ? Uri.parse('https://www.youtube.com')
+            : Uri.https('www.youtube.com', '/results', {'search_query': search});
+        final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
         if (!opened) throw Exception('Could not open YouTube');
-        answer = 'فتحت يوتيوب في المتصفح.';
+        answer = search.isEmpty
+            ? 'فتحت يوتيوب في المتصفح.'
+            : 'دورتلك على يوتيوب عن: $search.';
+      } else if ((message.contains('افتح') || message.contains('facebook')) &&
+          (message.contains('فيسبوك') || message.contains('facebook'))) {
+        final opened = await launchUrl(Uri.parse('https://www.facebook.com'), mode: LaunchMode.externalApplication);
+        if (!opened) throw Exception('Could not open Facebook');
+        answer = 'فتحت فيسبوك في المتصفح. تسجيل الدخول بيكون من الموقع الرسمي.';
       } else if (message.contains('افتح') && (message.contains('جوجل') || message.contains('google'))) {
         final opened = await launchUrl(Uri.parse('https://www.google.com'), mode: LaunchMode.externalApplication);
         if (!opened) throw Exception('Could not open Google');
@@ -195,7 +222,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ),
       ),
       const SizedBox(height: 9),
-      const Text('جرّب تقول: افتح المفكرة • افتح الحاسبة • افتح الملفات • افتح يوتيوب',
+      const Text('جرّب: افتح سبوتيفاي • شغّل أغاني فيروز على سبوتيفاي • دور على فيديو طبخ في يوتيوب • افتح فيسبوك',
         textDirection: TextDirection.rtl,
         style: TextStyle(fontSize: 10, color: _muted, height: 1.7)),
       const SizedBox(height: 8),
@@ -241,7 +268,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         icon: const Icon(Icons.arrow_back, size: 15),
         label: const Text('الرجوع للقرآن'),
       ),
-      const Text('الأوامر المتاحة محددة وآمنة؛ لا ينفّذ أوامر نظام عشوائية.',
+      const Text('يفتح الخدمات في متصفحك؛ ربط الحساب والتحكم المباشر غير مفعّلين حاليًا.',
         textDirection: TextDirection.rtl, textAlign: TextAlign.center,
         style: TextStyle(fontSize: 9, color: _muted)),
     ],
