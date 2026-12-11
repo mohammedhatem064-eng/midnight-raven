@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:url_launcher/url_launcher.dart';
@@ -98,7 +98,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
       }
       setState(() => _listening = true);
       await _speech.listen(
-        localeId: arabicLocaleId,
+        options: stt.SpeechListenOptions(localeId: arabicLocaleId),
         onResult: (result) {
           if (!mounted) return;
           _input.text = result.recognizedWords;
@@ -109,10 +109,12 @@ class _AssistantPanelState extends State<AssistantPanel> {
         },
       );
     } catch (_) {
-      if (mounted) setState(() {
+      if (mounted) {
+        setState(() {
         _listening = false;
         _reply = 'حصلت مشكلة في تشغيل الميكروفون.';
-      });
+        });
+      }
     }
   }
 
@@ -179,7 +181,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
       } else if (message.contains('شكرا') || message.contains('شكرًا')) {
         answer = 'العفو! تحت أمرك.';
       } else {
-        answer = 'سمعتك: "$raw". أقدر حاليًا أفتح المفكرة والحاسبة ومستكشف الملفات ويوتيوب وجوجل. المحادثة المفتوحة وفهم المواضيع بعمق محتاجين ربط محرك ذكاء اصطناعي.';
+        answer = 'سمعتك: "$raw". أقدر أتحكم في حركتي، أفتح المفكرة والحاسبة والملفات، وأفتح أو أبحث في Spotify وYouTube وGoogle وFacebook.';
       }
     } catch (_) {
       answer = 'معرفتش أنفذ الطلب. اتأكد إن البرنامج أو المتصفح متاح.';
@@ -220,7 +222,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         child: Container(
           padding: const EdgeInsets.all(13),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(.055),
+            color: Colors.white.withValues(alpha: .055),
             borderRadius: BorderRadius.circular(14),
           ),
           child: SingleChildScrollView(
@@ -242,7 +244,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           hintText: 'اكتب للغراب...',
           hintTextDirection: TextDirection.rtl,
           filled: true,
-          fillColor: Colors.white.withOpacity(.06),
+          fillColor: Colors.white.withValues(alpha: .06),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         ),
