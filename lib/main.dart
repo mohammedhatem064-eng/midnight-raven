@@ -112,6 +112,10 @@ class RavenPet extends StatefulWidget {
 }
 
 class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
+  late final AnimationController _idle = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 8),
+  );
   late final AnimationController _wing = AnimationController(
       vsync: this, duration: const Duration(milliseconds: 1200));
   late final AnimationController _float =
@@ -143,6 +147,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
+    _idle.repeat();
     _initializeRoaming();
     _complete = _player.onPlayerComplete.listen((_) {
       if (mounted)
@@ -151,6 +156,16 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
           _audioPaused = false;
         });
     });
+  }
+
+  double _blinkAmount(double t) {
+    double pulse(double center) {
+      final distance = (t - center).abs();
+      final circularDistance = math.min(distance, 1 - distance);
+      return (1 - circularDistance / .012).clamp(0.0, 1.0).toDouble();
+    }
+
+    return math.max(pulse(.08), pulse(.58));
   }
 
   Offset _clampedPosition(Offset position, Size windowSize) {
@@ -403,6 +418,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       _wanderTimer = null;
       _wing.stop();
       _float.stop();
+      _idle.stop();
     }
 
     try {
@@ -418,6 +434,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         _panelOpen = opening;
         if (!opening) _assistantMode = false;
       });
+      if (!opening) _idle.repeat();
 
       if (opening && !_quranLoaded) {
         _quranLoaded = true;
@@ -460,6 +477,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     _player.dispose();
     _wing.dispose();
     _float.dispose();
+    _idle.dispose();
     super.dispose();
   }
 
@@ -484,9 +502,19 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
               },
               child: Transform.scale(
                 scale: .48,
-                child: const CustomPaint(
-                  size: Size(180, 180),
-                  painter: RavenPerchedPainter(),
+                child: AnimatedBuilder(
+                  animation: _idle,
+                  builder: (context, child) {
+                    final t = _idle.value;
+                    return CustomPaint(
+                      size: const Size(180, 180),
+                      painter: RavenPerchedPainter(
+                        blink: _blinkAmount(t),
+                        breath: math.sin(t * math.pi * 2) * .55,
+                        gaze: math.sin(t * math.pi * 2) * .3,
+                      ),
+                    );
+                  },
                 ),
               ),
             ))
@@ -744,3 +772,4 @@ class RavenHeadPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant RavenHeadPainter old) => false;
 }
+

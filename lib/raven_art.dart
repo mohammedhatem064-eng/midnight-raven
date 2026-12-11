@@ -2,10 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 /// A small, folded-wing raven rendered in a quiet black-and-white palette.
 class RavenPerchedPainter extends CustomPainter {
-  const RavenPerchedPainter();
+  const RavenPerchedPainter({this.blink = 0, this.breath = 0, this.gaze = 0});
+
+  final double blink;
+  final double breath;
+  final double gaze;
 
   static const _black = Color(0xFF111214);
-  static const _charcoal = Color(0xFF242629);
   static const _mid = Color(0xFF45484C);
   static const _silver = Color(0xFFBFC3C7);
 
@@ -32,6 +35,10 @@ class RavenPerchedPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke,
     );
+
+    // Keep the branch still while the bird's chest rises gently at rest.
+    canvas.save();
+    canvas.translate(0, breath.clamp(-0.8, 0.8));
     canvas.drawPath(
       perch,
       Paint()
@@ -85,8 +92,8 @@ class RavenPerchedPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF55595E), _charcoal, _black],
-          stops: [0, .34, 1],
+          colors: [Color(0xFF72767B), Color(0xFF34373B), _black],
+          stops: [0, .29, 1],
         ).createShader(const Rect.fromLTWH(48, 58, 88, 64)),
     );
 
@@ -102,7 +109,7 @@ class RavenPerchedPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF5B5E62), _charcoal, _black],
+          colors: [Color(0xFF70747A), Color(0xFF2B2E32), _black],
         ).createShader(const Rect.fromLTWH(97, 38, 42, 59)),
     );
 
@@ -120,7 +127,7 @@ class RavenPerchedPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomRight,
-          colors: [Color(0xFF4A4D51), Color(0xFF202225), Color(0xFF0D0E0F)],
+          colors: [Color(0xFF696D72), Color(0xFF26292D), Color(0xFF0D0E0F)],
         ).createShader(const Rect.fromLTWH(54, 63, 76, 51)),
     );
     for (var row = 0; row < 5; row++) {
@@ -131,7 +138,7 @@ class RavenPerchedPainter extends CustomPainter {
       canvas.drawPath(
         line,
         Paint()
-          ..color = Color.fromARGB(102 - row * 14, 216, 219, 222)
+          ..color = Color.fromARGB(122 - row * 16, 193, 201, 211)
           ..strokeWidth = 1.05
           ..strokeCap = StrokeCap.round
           ..style = PaintingStyle.stroke,
@@ -174,9 +181,21 @@ class RavenPerchedPainter extends CustomPainter {
 
     // Monochrome eye with a crisp catchlight.
     canvas.drawCircle(const Offset(134, 46), 3.3, Paint()..color = _silver);
-    canvas.drawCircle(const Offset(135, 46), 1.65, Paint()..color = _black);
+    canvas.drawCircle(
+        Offset(135 + gaze.clamp(-0.5, 0.5), 46), 1.65, Paint()..color = _black);
     canvas.drawCircle(
         const Offset(135.5, 45.4), .55, Paint()..color = Colors.white);
+    final lidY = 42.7 + blink.clamp(0, 1) * 3.3;
+    canvas.drawPath(
+      Path()
+        ..moveTo(130.4, 43.2)
+        ..quadraticBezierTo(134, lidY + .4, 137.7, 43.1),
+      Paint()
+        ..color = const Color(0xFF202226)
+        ..strokeWidth = 1.5 + blink.clamp(0, 1) * 1.1
+        ..strokeCap = StrokeCap.round
+        ..style = PaintingStyle.stroke,
+    );
 
     // Fine cheek and crown highlights give the feathers a lifelike sheen.
     canvas.drawPath(
@@ -201,6 +220,22 @@ class RavenPerchedPainter extends CustomPainter {
       );
     }
 
+    for (var i = 0; i < 7; i++) {
+      final x = 67.0 + i * 6.2;
+      final y = 86.0 + (i % 2) * 2.4;
+      final vane = Path()
+        ..moveTo(x, y)
+        ..cubicTo(x + 7, y + 4, x + 13, y + 12, x + 19, y + 15);
+      canvas.drawPath(
+        vane,
+        Paint()
+          ..color = Color.fromARGB(45 + (i % 3) * 10, 177, 190, 205)
+          ..strokeWidth = .7
+          ..strokeCap = StrokeCap.round
+          ..style = PaintingStyle.stroke,
+      );
+    }
+
     // Feet wrap gently around the perch; they stay tucked and still.
     final feet = Paint()
       ..color = const Color(0xFFB0B4B8)
@@ -218,8 +253,13 @@ class RavenPerchedPainter extends CustomPainter {
     }
 
     canvas.restore();
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant RavenPerchedPainter oldDelegate) => false;
+  bool shouldRepaint(covariant RavenPerchedPainter oldDelegate) =>
+      blink != oldDelegate.blink ||
+      breath != oldDelegate.breath ||
+      gaze != oldDelegate.gaze;
 }
+
