@@ -552,7 +552,7 @@ class RavenPetPainter extends CustomPainter {
         width: 96,
         height: 11,
       ),
-      Paint()..color = Colors.black.withOpacity(.28),
+      Paint()..color = Colors.black.withValues(alpha: .28),
     );
 
     void cube(int x, int y, Color color, {double lift = 0, double scale = 1}) {
