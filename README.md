@@ -34,7 +34,7 @@ The GitHub Actions workflow builds a Windows release ZIP automatically when rele
 
 The Android companion is a regular small-screen app. It does not place a floating bird over other apps or request notification access. Message synchronization is not enabled until a private phone-to-PC connection is configured.
 
-The `Android build` workflow creates the Android APK on the `codex/android-companion` branch. Download the `Midnight-Raven-Android` artifact from its successful run to install it on an Android phone.
+The `Cross-platform build` workflow creates Windows and Android artifacts on the `codex/android-companion` branch. Download `Midnight-Raven-Android` to install on a phone or `Midnight-Raven-Windows` to run the desktop app.
 
 ## Build locally
 

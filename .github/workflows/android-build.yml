@@ -1,4 +1,4 @@
-name: Android build
+name: Cross-platform build
 
 on:
   workflow_dispatch:
@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  android-build:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -45,5 +45,48 @@ jobs:
         with:
           name: Midnight-Raven-Android
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  windows-build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7.0.1
+      - name: Ensure unzip is available for Flutter setup
+        shell: pwsh
+        run: |
+          $unzip = Get-Command unzip.exe -ErrorAction SilentlyContinue
+          if ($unzip) {
+            Add-Content -Path $env:GITHUB_PATH -Value (Split-Path $unzip.Source)
+          } else {
+            $gitRoot = Join-Path $env:ProgramFiles 'Git'
+            $unzipFile = Get-ChildItem -Path $gitRoot -Filter unzip.exe -File -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($unzipFile) {
+              Add-Content -Path $env:GITHUB_PATH -Value $unzipFile.DirectoryName
+            } else {
+              choco install unzip --yes --no-progress
+              if ($LASTEXITCODE -ne 0) { throw 'Could not install unzip for Flutter setup.' }
+              Add-Content -Path $env:GITHUB_PATH -Value (Join-Path $env:ProgramData 'chocolatey\bin')
+            }
+          }
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2.23.0
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+          cache: true
+      - name: Get packages
+        run: flutter pub get
+      - name: Build Windows release
+        run: flutter build windows --release
+      - name: Package Windows app
+        shell: pwsh
+        run: Compress-Archive -Path "build/windows/x64/runner/Release/*" -DestinationPath "Midnight-Raven-Windows.zip" -Force
+      - name: Upload Windows ZIP
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: Midnight-Raven-Windows
+          path: Midnight-Raven-Windows.zip
           if-no-files-found: error
           retention-days: 30
