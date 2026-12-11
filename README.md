@@ -30,6 +30,12 @@ The GitHub Actions workflow builds a Windows release ZIP automatically when rele
 3. Download the `Midnight-Raven-Windows` artifact and extract it.
 4. Run `midnight_raven.exe`.
 
+## Android build
+
+The Android companion is a regular small-screen app. It does not place a floating bird over other apps or request notification access. Message synchronization is not enabled until a private phone-to-PC connection is configured.
+
+The `Android build` workflow creates the Android APK on the `codex/android-companion` branch. Download the `Midnight-Raven-Android` artifact from its successful run to install it on an Android phone.
+
 ## Build locally
 
 Install Flutter stable and Visual Studio with the **Desktop development with C++** workload, then run:
