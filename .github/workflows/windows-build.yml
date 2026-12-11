@@ -23,15 +23,10 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
       - name: Ensure unzip is available for Flutter setup
         shell: pwsh
         run: |
-          $candidatePaths = @(
-            (Join-Path $env:ProgramFiles 'Git\usr\bin'),
-            (Join-Path $env:ProgramFiles 'Git\mingw64\bin'),
-            (Join-Path $env:ProgramFiles 'Git\bin')
-          )
           $unzip = Get-Command unzip.exe -ErrorAction SilentlyContinue
           if ($unzip) {
             Add-Content -Path $env:GITHUB_PATH -Value (Split-Path $unzip.Source)
@@ -50,6 +45,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.3'
           cache: true
       - name: Generate Windows runner
         run: flutter create . --platforms=windows
@@ -71,7 +67,7 @@ jobs:
           $hash = (Get-FileHash "Midnight-Raven-Windows.zip" -Algorithm SHA256).Hash.ToLower()
           "$hash  Midnight-Raven-Windows.zip" | Out-File -FilePath "Midnight-Raven-Windows.zip.sha256" -Encoding ascii
       - name: Upload Windows app
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: Midnight-Raven-Windows
           path: |
