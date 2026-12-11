@@ -15,6 +15,7 @@ void main() {
 
     test('does not act on negative or unrelated requests', () {
       expect(parseRavenMovementCommand('مش عايزك تطير'), isNull);
+      expect(parseRavenMovementCommand('أنا واقف مكاني'), isNull);
       expect(parseRavenMovementCommand('ما توقفش الحركة'), isNull);
       expect(parseRavenMovementCommand('دور على فيديو طبخ في يوتيوب'), isNull);
     });
