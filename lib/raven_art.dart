@@ -2,11 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 /// A small, folded-wing raven rendered in a quiet black-and-white palette.
 class RavenPerchedPainter extends CustomPainter {
-  const RavenPerchedPainter({this.blink = 0, this.breath = 0, this.gaze = 0});
+  const RavenPerchedPainter({
+    this.blink = 0,
+    this.breath = 0,
+    this.gaze = 0,
+    this.headTurn = 0,
+  });
 
   final double blink;
   final double breath;
   final double gaze;
+  final double headTurn;
 
   static const _black = Color(0xFF111214);
   static const _mid = Color(0xFF45484C);
@@ -48,10 +54,6 @@ class RavenPerchedPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke,
     );
-
-    // Keep the branch still while the bird's chest rises gently at rest.
-    canvas.save();
-    canvas.translate(0, breath.clamp(-0.8, 0.8));
     canvas.drawPath(
       perch,
       Paint()
@@ -60,6 +62,10 @@ class RavenPerchedPainter extends CustomPainter {
         ..strokeCap = StrokeCap.round
         ..style = PaintingStyle.stroke,
     );
+
+    // Keep the branch still while the bird's chest rises gently at rest.
+    canvas.save();
+    canvas.translate(0, breath.clamp(-1.8, 1.8));
 
     // Tail feathers fan back and down, all folded close to the body.
     final tail = Path()
@@ -158,6 +164,12 @@ class RavenPerchedPainter extends CustomPainter {
       );
     }
 
+    // Let the head turn slowly while the feet and folded wing stay planted.
+    canvas.save();
+    canvas.translate(126, 55);
+    canvas.rotate(headTurn.clamp(-.15, .15));
+    canvas.translate(-126, -55);
+
     // Head, cheek, and a glossy, tapered beak in side profile.
     canvas.drawOval(
       const Rect.fromLTWH(111, 35, 32, 29),
@@ -192,23 +204,44 @@ class RavenPerchedPainter extends CustomPainter {
         ..style = PaintingStyle.stroke,
     );
 
-    // Monochrome eye with a crisp catchlight.
-    canvas.drawCircle(const Offset(134, 46), 3.3, Paint()..color = _silver);
-    canvas.drawCircle(
-        Offset(135 + gaze.clamp(-0.5, 0.5), 46), 1.65, Paint()..color = _black);
-    canvas.drawCircle(
-        const Offset(135.5, 45.4), .55, Paint()..color = Colors.white);
-    final lidY = 42.7 + blink.clamp(0, 1) * 3.3;
-    canvas.drawPath(
-      Path()
-        ..moveTo(130.4, 43.2)
-        ..quadraticBezierTo(134, lidY + .4, 137.7, 43.1),
-      Paint()
-        ..color = const Color(0xFF202226)
-        ..strokeWidth = 1.5 + blink.clamp(0, 1) * 1.1
-        ..strokeCap = StrokeCap.round
-        ..style = PaintingStyle.stroke,
-    );
+    // Compress the eye into a narrow lid line during each blink.
+    final blinkAmount = blink.clamp(0.0, 1.0).toDouble();
+    final eyeOpen = 1 - blinkAmount;
+    final eyeHeight = 6.6 * eyeOpen;
+    if (eyeHeight > .45) {
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: const Offset(134, 46),
+          width: 6.6,
+          height: eyeHeight,
+        ),
+        Paint()..color = _silver,
+      );
+      canvas.drawOval(
+        Rect.fromCenter(
+          center: Offset(135 + gaze.clamp(-2.2, 2.2), 46),
+          width: 3.3,
+          height: 3.3 * eyeOpen,
+        ),
+        Paint()..color = _black,
+      );
+      if (eyeOpen > .35) {
+        canvas.drawCircle(
+          Offset(135.5 + gaze.clamp(-2.2, 2.2), 45.4),
+          .55 * eyeOpen,
+          Paint()..color = Colors.white,
+        );
+      }
+    } else {
+      canvas.drawLine(
+        const Offset(130.7, 46),
+        const Offset(137.3, 46),
+        Paint()
+          ..color = const Color(0xFFD8DADD)
+          ..strokeWidth = 1.35
+          ..strokeCap = StrokeCap.round,
+      );
+    }
 
     // Fine cheek and crown highlights give the feathers a lifelike sheen.
     canvas.drawPath(
@@ -232,6 +265,7 @@ class RavenPerchedPainter extends CustomPainter {
           ..style = PaintingStyle.stroke,
       );
     }
+    canvas.restore();
 
     for (var i = 0; i < 7; i++) {
       final x = 67.0 + i * 6.2;
@@ -273,6 +307,7 @@ class RavenPerchedPainter extends CustomPainter {
   bool shouldRepaint(covariant RavenPerchedPainter oldDelegate) =>
       blink != oldDelegate.blink ||
       breath != oldDelegate.breath ||
-      gaze != oldDelegate.gaze;
+      gaze != oldDelegate.gaze ||
+      headTurn != oldDelegate.headTurn;
 }
 

@@ -1,17 +1,17 @@
 # Midnight Raven
 
-Midnight Raven is a Windows desktop pet: a small animated black raven that wanders over open application windows. Click it to open its compact companion panel.
+Midnight Raven is a small black-and-white Windows desktop companion. The raven stays perched at the screen edge, blinks, breathes, and slowly turns its head. Click it to open its compact companion panel.
 
 ## Desktop pet
 
 - A compact, transparent, always-on-top window instead of a full-screen wallpaper.
-- The raven wanders around the primary display and can be dragged by the mouse. Its custom-painted form includes layered plumage, separated wing feathers, a hooked beak, and a reflective eye.
+- The raven stays perched and can be dragged by the mouse. Its custom-painted form includes layered plumage, folded wing feathers, a hooked beak, and a reflective eye. Its idle animation moves the head and eye while keeping the wings folded.
 - Click the raven to open or close its service panel.
 - The panel includes Quran surah selection, Arabic text, and Alafasy recitation playback.
 - A voice companion panel supports Arabic speech input and spoken replies when Windows speech services are available.
 - The first desktop commands are intentionally limited to opening Notepad, Calculator, File Explorer, YouTube, and Google. It does not execute arbitrary shell commands or modify/delete files.
 - Open-ended AI conversation requires connecting an AI service; the current companion uses simple built-in replies and command matching.
-- Movement can be paused from the panel.
+- The app remains visible in the Windows taskbar while its small desktop window is open. Opening the companion panel pauses the raven's idle animation.
 
 ## Lightweight design
 
@@ -23,10 +23,10 @@ Midnight Raven is a Windows desktop pet: a small animated black raven that wande
 
 ## Windows build
 
-The GitHub Actions workflow builds a Windows release ZIP automatically when relevant files are pushed to `main`.
+The `Cross-platform build` workflow builds Windows and Android artifacts when relevant files are pushed to `codex/android-companion`. The separate `Windows build` workflow runs on `main` and version tags.
 
 1. Open the repository's **Actions** tab.
-2. Select the latest successful **Windows build** run.
+2. Select the latest successful **Cross-platform build** run for the companion branch.
 3. Download the `Midnight-Raven-Windows` artifact and extract it.
 4. Run `midnight_raven.exe`.
 
@@ -50,7 +50,7 @@ flutter run -d windows
 
 - There is no global keyboard shortcut or background hotkey registration; click the raven to open its panel.
 
-- The pet stays above ordinary application windows. The current movement bounds use the primary display; multi-monitor roaming is a future improvement.
+- The pet stays above ordinary application windows. It does not roam or fly; drag it to choose another perch.
 - Quran text and recitation are streamed from online services, so an internet connection is required.
 - Speech recognition depends on Windows speech language availability and microphone privacy settings. Windows support in `speech_to_text` is still beta, so Arabic recognition needs real-device testing.
 - Text-to-speech uses installed Windows voices; the Arabic voice may need to be installed in Windows settings.
@@ -60,3 +60,4 @@ flutter run -d windows
 
 - Quran text and surah index: AlQuran Cloud API.
 - Recitation: Islamic Network CDN.
+

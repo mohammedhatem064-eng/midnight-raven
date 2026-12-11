@@ -512,8 +512,9 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                       size: const Size(180, 180),
                       painter: RavenPerchedPainter(
                         blink: _blinkAmount(t),
-                        breath: math.sin(t * math.pi * 2) * .55,
-                        gaze: math.sin(t * math.pi * 2) * .3,
+                        breath: math.sin(t * math.pi * 2) * 1.5,
+                        gaze: math.sin(t * math.pi * 2) * 2.0,
+                        headTurn: math.sin(t * math.pi * 2 + .7) * .14,
                       ),
                     );
                   },

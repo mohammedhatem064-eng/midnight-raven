@@ -12,13 +12,19 @@ void main() {
     await tester.pumpWidget(const MidnightRavenApp());
     expect(find.byType(RavenPet), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
-    expect(
-        find.byWidgetPredicate((widget) =>
-            widget is CustomPaint && widget.painter is RavenPerchedPainter),
-        findsOneWidget);
+    final bird = find.byWidgetPredicate((widget) =>
+        widget is CustomPaint && widget.painter is RavenPerchedPainter);
+    expect(bird, findsOneWidget);
+    final firstFrame =
+        tester.widget<CustomPaint>(bird).painter as RavenPerchedPainter;
 
-    // Exercise several animation frames and ensure the custom painter stays safe.
+    // The head and eye should visibly change while the raven stays on its perch.
     await tester.pump(const Duration(milliseconds: 400));
+    final nextFrame =
+        tester.widget<CustomPaint>(bird).painter as RavenPerchedPainter;
+    expect(nextFrame.breath, isNot(firstFrame.breath));
+    expect(nextFrame.gaze, isNot(firstFrame.gaze));
+    expect(nextFrame.headTurn, isNot(firstFrame.headTurn));
     await tester.pump(const Duration(milliseconds: 700));
     expect(tester.takeException(), isNull);
 
@@ -27,3 +33,4 @@ void main() {
     tester.view.resetDevicePixelRatio();
   });
 }
+
