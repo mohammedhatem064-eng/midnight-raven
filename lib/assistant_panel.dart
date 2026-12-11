@@ -98,7 +98,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
       }
       setState(() => _listening = true);
       await _speech.listen(
-        options: stt.SpeechListenOptions(localeId: arabicLocaleId),
+        listenOptions: stt.SpeechListenOptions(localeId: arabicLocaleId),
         onResult: (result) {
           if (!mounted) return;
           _input.text = result.recognizedWords;
