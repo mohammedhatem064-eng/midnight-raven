@@ -4,7 +4,7 @@ import 'dart:ffi' show AllocatorAlloc, NativeType, Pointer, StructPointer;
 import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:ffi/ffi.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:http/http.dart' as http;
 import 'package:screen_retriever/screen_retriever.dart';
 import 'package:window_manager/window_manager.dart';
@@ -467,9 +467,9 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       ]),
       const SizedBox(height: 7),
       DropdownButtonFormField<int>(
-        value: _surah, dropdownColor: const Color(0xFF172238),
+        initialValue: _surah, dropdownColor: const Color(0xFF172238),
         decoration: InputDecoration(
-          filled: true, fillColor: Colors.white.withOpacity(.055),
+          filled: true, fillColor: Colors.white.withValues(alpha: .055),
           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
         ),
@@ -480,7 +480,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       const SizedBox(height: 9),
       Expanded(child: Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(color: Colors.white.withOpacity(.045), borderRadius: BorderRadius.circular(14)),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: .045), borderRadius: BorderRadius.circular(14)),
         child: _error != null
           ? Center(child: Text(_error!, textDirection: TextDirection.rtl, style: const TextStyle(color: muted, fontSize: 11)))
           : _verses.isEmpty
@@ -579,11 +579,10 @@ class RavenPetPainter extends CustomPainter {
         ..lineTo(center.dx, center.dy + sideHeight)
         ..close();
 
-      Color shade(double factor) => Color.fromARGB(
-        color.alpha,
-        (color.red * factor).round().clamp(0, 255).toInt(),
-        (color.green * factor).round().clamp(0, 255).toInt(),
-        (color.blue * factor).round().clamp(0, 255).toInt(),
+      Color shade(double factor) => color.withValues(
+        red: (color.r * factor).clamp(0.0, 1.0),
+        green: (color.g * factor).clamp(0.0, 1.0),
+        blue: (color.b * factor).clamp(0.0, 1.0),
       );
       canvas.drawPath(left, Paint()..color = shade(.62));
       canvas.drawPath(right, Paint()..color = shade(.84));
