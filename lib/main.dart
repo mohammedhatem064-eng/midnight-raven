@@ -187,10 +187,16 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     _destination = null;
     _restTicks = 0;
     if (_moving) {
-      _startWandering();
+      if (!_panelOpen) {
+        if (!_wing.isAnimating) _wing.repeat(reverse: true);
+        if (!_float.isAnimating) _float.repeat(reverse: true);
+        _startWandering();
+      }
     } else {
       _wanderTimer?.cancel();
       _wanderTimer = null;
+      _wing.stop();
+      _float.stop();
     }
   }
 
@@ -364,7 +370,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         _quranLoaded = true;
         _loadSurahNames();
         _loadSurah(_surah);
-      } else if (!opening) {
+      } else if (!opening && _moving) {
         _wing.repeat(reverse: true);
         _float.repeat(reverse: true);
         _startWandering();
