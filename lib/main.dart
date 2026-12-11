@@ -46,6 +46,7 @@ const double _ravenFootOffsetY = 139;
 const double _ravenBodyOffsetX = 108;
 
 final List<Rect> _enumeratedWindowBounds = <Rect>[];
+double _desktopScaleFactor = 1.0;
 
 @pragma('vm:entry-point')
 int _collectVisibleWindow(Pointer<NativeType> hwnd, int lParam) {
@@ -57,10 +58,10 @@ int _collectVisibleWindow(Pointer<NativeType> hwnd, int lParam) {
     try {
       if (!GetWindowRect(windowHandle, rectPointer).value) return 1;
       final rect = Rect.fromLTRB(
-        rectPointer.ref.left.toDouble(),
-        rectPointer.ref.top.toDouble(),
-        rectPointer.ref.right.toDouble(),
-        rectPointer.ref.bottom.toDouble(),
+        rectPointer.ref.left / _desktopScaleFactor,
+        rectPointer.ref.top / _desktopScaleFactor,
+        rectPointer.ref.right / _desktopScaleFactor,
+        rectPointer.ref.bottom / _desktopScaleFactor,
       );
       if (rect.width >= 280 && rect.height >= 180) {
         _enumeratedWindowBounds.add(rect);
@@ -121,6 +122,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   bool _panelOpen = false;
   bool _panelTransition = false;
   bool _quranLoaded = false;
+  bool _surahNamesFailed = false;
   bool _assistantMode = false;
   bool _moving = true;
   bool _loading = false;
@@ -156,6 +158,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     try {
       final display = await screenRetriever.getPrimaryDisplay();
       final s = display.size;
+      final scaleFactor = display.scaleFactor?.toDouble() ?? 1.0;
+      _desktopScaleFactor = scaleFactor > 0 ? scaleFactor : 1.0;
       _screen = Size(s.width, s.height);
       // The window may have been opened while display information was loading.
       if (mounted && !_panelOpen) {
@@ -269,11 +273,16 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       final r = await http.get(
         Uri.parse('https://api.alquran.cloud/v1/surah'),
       ).timeout(const Duration(seconds: 15));
-      if (r.statusCode != 200) return;
+      if (r.statusCode != 200) throw Exception('Could not load surah names');
       final data = (jsonDecode(r.body) as Map<String, dynamic>)['data'] as List;
       if (!mounted) return;
-      setState(() => _surahNames = data.map((e) => (e as Map<String, dynamic>)['name'] as String? ?? '').toList());
-    } catch (_) {}
+      setState(() {
+        _surahNames = data.map((e) => (e as Map<String, dynamic>)['name'] as String? ?? '').toList();
+        _surahNamesFailed = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _surahNamesFailed = true);
+    }
   }
 
   Future<void> _loadSurah(int n) async {
@@ -477,12 +486,33 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
           child: Text(_surahNames.length > i ? _surahNames[i] : 'سورة رقم ${i + 1}', style: const TextStyle(fontSize: 12)))),
         onChanged: (v) { if (v != null) unawaited(_changeSurah(v)); },
       ),
+      if (_surahNamesFailed)
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton.icon(
+            onPressed: _loadSurahNames,
+            icon: const Icon(Icons.refresh_rounded, size: 14),
+            label: const Text('إعادة تحميل أسماء السور', style: TextStyle(fontSize: 10)),
+          ),
+        ),
       const SizedBox(height: 9),
       Expanded(child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(color: Colors.white.withValues(alpha: .045), borderRadius: BorderRadius.circular(14)),
         child: _error != null
-          ? Center(child: Text(_error!, textDirection: TextDirection.rtl, style: const TextStyle(color: muted, fontSize: 11)))
+          ? Center(child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(_error!, textDirection: TextDirection.rtl, textAlign: TextAlign.center,
+                  style: const TextStyle(color: muted, fontSize: 11)),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: _loading ? null : () => unawaited(_loadSurah(_surah)),
+                  icon: const Icon(Icons.refresh_rounded, size: 15),
+                  label: const Text('حاول مرة أخرى'),
+                ),
+              ],
+            ))
           : _verses.isEmpty
             ? const Center(child: Text('جاري تحميل السورة...', style: TextStyle(color: muted, fontSize: 11)))
             : SingleChildScrollView(child: Text(_verses.join(' ۞ '), textDirection: TextDirection.rtl,
