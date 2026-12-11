@@ -17,10 +17,10 @@ RavenMovementCommand? parseRavenMovementCommand(String input) {
       message.startsWith('لا ')) {
     return null;
   }
-  if (RegExp(r'(?:^|\\s)(?:قف|اقف|تقف|اثبت|خليك مكانك|اوقف الحركة|أوقف الحركة|وقف الحركة|بطل حركة|توقف)(?:$|\\s|[،,.!?؟])').hasMatch(message)) {
+  if (RegExp(r'(?:^|\s)(?:قف|اقف|تقف|اثبت|خليك مكانك|اوقف الحركة|أوقف الحركة|وقف الحركة|بطل حركة|توقف)(?:$|\s|[،,.!?؟])').hasMatch(message)) {
     return RavenMovementCommand.stop;
   }
-  if (RegExp(r'(?:^|\\s)(?:طير|اطير|تطير|حلق|حلّق|تحلق|تحرك|تتحرك|اتحرك|ابدأ الحركة|فوق النوافذ)(?:$|\\s|[،,.!?؟])').hasMatch(message)) {
+  if (RegExp(r'(?:^|\s)(?:طير|اطير|تطير|حلق|حلّق|تحلق|تحرك|تتحرك|اتحرك|ابدأ الحركة|فوق النوافذ)(?:$|\s|[،,.!?؟])').hasMatch(message)) {
     return RavenMovementCommand.fly;
   }
   return null;
