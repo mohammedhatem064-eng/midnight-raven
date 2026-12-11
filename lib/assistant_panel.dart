@@ -12,9 +12,11 @@ class AssistantPanel extends StatefulWidget {
     super.key,
     required this.onBack,
     required this.onClose,
+    required this.onMovementChanged,
   });
   final VoidCallback onBack;
   final VoidCallback onClose;
+  final ValueChanged<bool> onMovementChanged;
 
   @override
   State<AssistantPanel> createState() => _AssistantPanelState();
@@ -120,7 +122,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
     setState(() => _busy = true);
     String answer;
     try {
-      if (message.contains('افتح') && (message.contains('المفكرة') || message.contains('نوت باد'))) {
+      if (RegExp(r'(?:قف|اقف|اثبت|خليك مكانك|وقف الحركة|بطل حركة|توقف)').hasMatch(message)) {
+        widget.onMovementChanged(false);
+        answer = 'حاضر، وقفت في مكاني.';
+      } else if (RegExp(r'(?:طير|اطير|حلق|حلّق|تحرك|اتحرك|ابدأ الحركة|فوق النوافذ)').hasMatch(message)) {
+        widget.onMovementChanged(true);
+        answer = 'حاضر، هطير وأدور على حافة أقف عليها.';
+      } else if (message.contains('افتح') && (message.contains('المفكرة') || message.contains('نوت باد'))) {
         await Process.start('notepad.exe', []);
         answer = 'فتحتلك المفكرة.';
       } else if (message.contains('افتح') && (message.contains('الحاسبة') || message.contains('الآلة الحاسبة'))) {
@@ -222,7 +230,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ),
       ),
       const SizedBox(height: 9),
-      const Text('جرّب: افتح سبوتيفاي • شغّل أغاني فيروز على سبوتيفاي • دور على فيديو طبخ في يوتيوب • افتح فيسبوك',
+      const Text('جرّب: اطير • اقف مكاني • شغّل أغاني فيروز على سبوتيفاي • دور على فيديو طبخ في يوتيوب',
         textDirection: TextDirection.rtl,
         style: TextStyle(fontSize: 10, color: _muted, height: 1.7)),
       const SizedBox(height: 8),
