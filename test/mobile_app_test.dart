@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:midnight_raven/main_mobile.dart';
+import 'package:midnight_raven/raven_art.dart';
 
 void main() {
   testWidgets('mobile companion keeps the raven small and explains sync state',
@@ -9,6 +10,13 @@ void main() {
 
     expect(find.text('Midnight Raven'), findsOneWidget);
     expect(find.text('مزامنة الرسائل'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is CustomPaint && widget.painter is RavenPerchedPainter,
+      ),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('غير مفعّلة بعد'),
       findsOneWidget,
