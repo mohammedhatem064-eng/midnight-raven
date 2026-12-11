@@ -7,6 +7,25 @@ import 'package:url_launcher/url_launcher.dart';
 const _muted = Color(0xFF9AA8BD);
 const _accent = Color(0xFF9EB4D2);
 
+enum RavenMovementCommand { fly, stop }
+
+RavenMovementCommand? parseRavenMovementCommand(String input) {
+  final message = input.trim().toLowerCase();
+  if (message.contains('مش عايز') ||
+      message.contains('مش عايزة') ||
+      message.contains('ما ') ||
+      message.startsWith('لا ')) {
+    return null;
+  }
+  if (RegExp(r'(?:قف|اقف|اثبت|خليك مكانك|وقف الحركة|بطل حركة|توقف)').hasMatch(message)) {
+    return RavenMovementCommand.stop;
+  }
+  if (RegExp(r'(?:طير|اطير|حلق|حلّق|تحرك|اتحرك|ابدأ الحركة|فوق النوافذ)').hasMatch(message)) {
+    return RavenMovementCommand.fly;
+  }
+  return null;
+}
+
 class AssistantPanel extends StatefulWidget {
   const AssistantPanel({
     super.key,
@@ -124,10 +143,11 @@ class _AssistantPanelState extends State<AssistantPanel> {
     setState(() => _busy = true);
     String answer;
     try {
-      if (RegExp(r'(?:قف|اقف|اثبت|خليك مكانك|وقف الحركة|بطل حركة|توقف)').hasMatch(message)) {
+      final movementCommand = parseRavenMovementCommand(message);
+      if (movementCommand == RavenMovementCommand.stop) {
         widget.onMovementChanged(false);
         answer = 'حاضر، وقفت في مكاني.';
-      } else if (RegExp(r'(?:طير|اطير|حلق|حلّق|تحرك|اتحرك|ابدأ الحركة|فوق النوافذ)').hasMatch(message)) {
+      } else if (movementCommand == RavenMovementCommand.fly) {
         widget.onMovementChanged(true);
         answer = 'حاضر، هطير وأدور على حافة أقف عليها.';
       } else if (message.contains('افتح') && (message.contains('المفكرة') || message.contains('نوت باد'))) {
