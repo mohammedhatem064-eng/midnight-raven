@@ -6,7 +6,8 @@ on:
     branches: [codex/android-companion]
     paths:
       - "android/**"
-      - "lib/main_mobile.dart"
+      - "lib/**"
+      - "windows/**"
       - "test/**"
       - "pubspec.lock"
       - "pubspec.yaml"
@@ -90,3 +91,4 @@ jobs:
           path: Midnight-Raven-Windows.zip
           if-no-files-found: error
           retention-days: 30
+
