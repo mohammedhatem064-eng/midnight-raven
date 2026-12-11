@@ -17,6 +17,19 @@ class RavenPerchedPainter extends CustomPainter {
     canvas.save();
     canvas.scale(size.width / 180, size.height / 180);
 
+    // A soft charcoal halo keeps the small bird readable over bright wallpapers.
+    final halo = Paint()
+      ..shader = const RadialGradient(
+        colors: [
+          Color(0x66575B60),
+          Color(0x44303439),
+          Color(0x120D0E10),
+          Colors.transparent,
+        ],
+        stops: [0, .48, .78, 1],
+      ).createShader(const Rect.fromLTWH(16, 18, 166, 135));
+    canvas.drawOval(const Rect.fromLTWH(16, 18, 166, 135), halo);
+
     final shadowPaint = Paint()
       ..shader = const RadialGradient(
         colors: [Color(0x33000000), Colors.transparent],

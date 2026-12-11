@@ -17,21 +17,23 @@ Future<void> main() async {
   try {
     await windowManager.ensureInitialized();
     const options = WindowOptions(
+      title: 'Midnight Raven',
       size: _petWindowSize,
       center: true,
       backgroundColor: Colors.transparent,
-      skipTaskbar: true,
+      skipTaskbar: false,
       titleBarStyle: TitleBarStyle.hidden,
     );
     await windowManager.waitUntilReadyToShow(options, () async {
       await windowManager.setAsFrameless();
       await windowManager.setBackgroundColor(Colors.transparent);
       await windowManager.setAlwaysOnTop(true);
-      await windowManager.setSkipTaskbar(true);
+      await windowManager.setSkipTaskbar(false);
       await windowManager.show();
     });
   } catch (_) {
     try {
+      await windowManager.setSkipTaskbar(false);
       await windowManager.show();
     } catch (_) {}
   }
