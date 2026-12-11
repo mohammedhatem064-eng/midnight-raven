@@ -447,12 +447,37 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     margin: const EdgeInsets.all(8),
     padding: const EdgeInsets.all(17),
     decoration: BoxDecoration(
-      color: const Color(0xF20B1220),
+      gradient: const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xF21A2940), Color(0xF20C1423), Color(0xF2080D18)],
+      ),
       borderRadius: BorderRadius.circular(25),
       border: Border.all(color: const Color(0x557F96B8)),
       boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 24, spreadRadius: 2)],
     ),
-    child: _assistantMode ? AssistantPanel(
+    child: ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          Positioned(
+            top: -74,
+            right: -64,
+            child: IgnorePointer(
+              child: Container(
+                width: 190,
+                height: 190,
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [Color(0x664D75A7), Color(0x00344E70)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          _assistantMode ? AssistantPanel(
       onMovementChanged: _setMovement,
       onBack: () => setState(() => _assistantMode = false),
       onClose: _togglePanel,
@@ -548,6 +573,9 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
           child: Text(_moving ? 'إيقاف الحركة' : 'تشغيل الحركة', style: const TextStyle(fontSize: 10))),
       ]),
     ]),
+        ],
+      ),
+    ),
   );
 }
 
