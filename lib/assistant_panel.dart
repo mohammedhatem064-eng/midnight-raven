@@ -7,6 +7,28 @@ import 'package:url_launcher/url_launcher.dart';
 const _muted = Color(0xFF9AA8BD);
 const _accent = Color(0xFF9EB4D2);
 
+String _normalizeArabic(String value) => value
+    .toLowerCase()
+    .replaceAll(RegExp(r'[\u064B-\u065F\u0670\u0640]'), '')
+    .replaceAll(RegExp(r'[أإآٱ]'), 'ا')
+    .replaceAll('ى', 'ي')
+    .replaceAll(RegExp(r'[،,.!?؟؛:]+'), ' ')
+    .replaceAll(RegExp(r'\s+'), ' ')
+    .trim();
+
+bool _containsAny(String value, Iterable<String> words) =>
+    words.any(value.contains);
+
+const _weekdaysEgyptian = [
+  'الاثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعة',
+  'السبت',
+  'الأحد',
+];
+
 enum RavenMovementCommand { fly, stop }
 
 RavenMovementCommand? parseRavenMovementCommand(String input) {
@@ -51,7 +73,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
   final _input = TextEditingController();
   bool _listening = false;
   bool _busy = false;
-  String _reply = 'أهلًا بيك! أنا الغراب. اكتبلي أو اضغط الميكروفون واتكلم.';
+  int _replyCursor = 0;
+  String? _lastOpenedApp;
+  String _reply = 'أهلًا بيك! أنا Nemo. اكتبلي أو اضغط الميكروفون واتكلم.';
 
   @override
   void initState() {
@@ -145,7 +169,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
   }
 
   Future<void> _handle(String raw) async {
-    final message = raw.trim().toLowerCase();
+    final message = _normalizeArabic(raw);
     if (message.isEmpty || _busy) return;
     setState(() => _busy = true);
     String answer;
@@ -157,27 +181,67 @@ class _AssistantPanelState extends State<AssistantPanel> {
       } else if (movementCommand == RavenMovementCommand.fly) {
         widget.onMovementChanged(false);
         answer = 'هفضل واقف على الجنب بهدوء. تقدر تسحبني لمكان تاني.';
-      } else if (message.contains('افتح') &&
-          (message.contains('المفكرة') || message.contains('نوت باد'))) {
-        await Process.start('notepad.exe', []);
-        answer = 'فتحتلك المفكرة.';
-      } else if (message.contains('افتح') &&
-          (message.contains('الحاسبة') || message.contains('الآلة الحاسبة'))) {
-        await Process.start('calc.exe', []);
-        answer = 'الحاسبة اتفتحت.';
-      } else if (message.contains('افتح') &&
-          (message.contains('الملفات') || message.contains('مستكشف الملفات'))) {
-        await Process.start('explorer.exe', []);
-        answer = 'فتحت مستكشف الملفات.';
-      } else if (message.contains('سبوتيفاي') || message.contains('spotify')) {
-        final search = raw
-            .replaceAll(
-              RegExp(
-                  r'(?:افتح|شغل|شغّل|ابحث عن|ابحث|دور على|دور|عن|على|في|أغنية|اغنية|سبوتيفاي|spotify)',
-                  caseSensitive: false),
-              ' ',
-            )
-            .trim();
+      } else if (_containsAny(message, const [
+        'افتحلي اللي فاتح',
+        'افتح الحاجات اللي فاتح',
+        'رجعلي النوافذ',
+        'رجع النوافذ',
+      ])) {
+        answer =
+            'فاهم إنك عايز ترجع للنوافذ المفتوحة. قولّي اسم البرنامج اللي عايز توصله، زي Chrome أو Word، وأنا أحاول أفتحهولك.';
+      } else if (_containsAny(message, const [
+            'افتح',
+            'افتحلي',
+            'شغل',
+            'شغللي',
+            'هاتلي',
+            'هات',
+            'وريني',
+            'جيبلي',
+            'ممكن اشوف',
+          ]) &&
+          _containsAny(message, const [
+            'المفكره',
+            'نوت باد',
+            'notepad',
+            'الحاسبه',
+            'اله الحاسبه',
+            'calculator',
+            'الملفات',
+            'مستكشف الملفات',
+            'file explorer',
+            'الرسام',
+            'paint',
+            'مدير المهام',
+            'task manager',
+            'وورد',
+            'word',
+            'اكسل',
+            'excel',
+            'باوربوينت',
+            'powerpoint',
+            'vs code',
+            'visual studio code',
+            'كود',
+          ])) {
+        final app = _matchDesktopApp(message);
+        if (app == null) {
+          answer =
+              'مش عارف أحدد التطبيق من كلامك. قولّي اسمه بالظبط وأنا أجرّب أفتحه.';
+        } else {
+          await Process.start(app.$1, [], runInShell: false);
+          _lastOpenedApp = app.$2;
+          answer = _pick([
+            'تمام، فتحتلك ${app.$2}.',
+            '${app.$2} بقت قدامك، اتفضل.',
+            'حاضر، ${app.$2} اشتغل. عايز أفتحلك حاجة تانية؟',
+          ]);
+        }
+      } else if ((_containsAny(message, const ['سبوتيفاي', 'spotify']) &&
+              _containsAny(
+                  message, const ['افتح', 'شغل', 'دور', 'ابحث', 'هات'])) ||
+          (message.contains('spotify') && message.contains('search'))) {
+        final search = _searchTerms(raw);
         final uri = search.isEmpty
             ? Uri.parse('https://open.spotify.com')
             : Uri.parse(
@@ -188,15 +252,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
         answer = search.isEmpty
             ? 'فتحت Spotify. سجّل دخولك هناك لو حابب.'
             : 'دورتلك على Spotify عن: $search. اختار الأغنية من الصفحة عشان تشغلها.';
-      } else if (message.contains('يوتيوب') || message.contains('youtube')) {
-        final search = raw
-            .replaceAll(
-              RegExp(
-                  r'(?:افتح|شغل|شغّل|ابحث عن|ابحث|دور على|دور|عن|على|في|فيديو|يوتيوب|youtube)',
-                  caseSensitive: false),
-              ' ',
-            )
-            .trim();
+      } else if (_containsAny(message, const ['يوتيوب', 'youtube']) &&
+          _containsAny(message, const ['افتح', 'شغل', 'دور', 'ابحث', 'هات'])) {
+        final search = _searchTerms(raw);
         final uri = search.isEmpty
             ? Uri.parse('https://www.youtube.com')
             : Uri.https(
@@ -207,29 +265,98 @@ class _AssistantPanelState extends State<AssistantPanel> {
         answer = search.isEmpty
             ? 'فتحت يوتيوب في المتصفح.'
             : 'دورتلك على يوتيوب عن: $search.';
-      } else if ((message.contains('افتح') || message.contains('facebook')) &&
-          (message.contains('فيسبوك') || message.contains('facebook'))) {
+      } else if (_containsAny(message, const ['افتح', 'هات', 'وريني']) &&
+          _containsAny(message, const ['فيسبوك', 'facebook'])) {
         final opened = await launchUrl(Uri.parse('https://www.facebook.com'),
             mode: LaunchMode.externalApplication);
         if (!opened) throw Exception('Could not open Facebook');
         answer = 'فتحت فيسبوك في المتصفح. تسجيل الدخول بيكون من الموقع الرسمي.';
-      } else if (message.contains('افتح') &&
-          (message.contains('جوجل') || message.contains('google'))) {
-        final opened = await launchUrl(Uri.parse('https://www.google.com'),
-            mode: LaunchMode.externalApplication);
+      } else if (_containsAny(message, const ['افتح', 'دور', 'ابحث', 'هات']) &&
+          _containsAny(message, const ['جوجل', 'google'])) {
+        final query = _searchTerms(raw);
+        final uri = query.isEmpty
+            ? Uri.parse('https://www.google.com')
+            : Uri.https('www.google.com', '/search', {'q': query});
+        final opened =
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
         if (!opened) throw Exception('Could not open Google');
-        answer = 'فتحت جوجل في المتصفح.';
-      } else if (message.contains('السلام') ||
-          message.contains('ازيك') ||
-          message.contains('إزيك')) {
-        answer = 'وعليكم السلام! أنا موجود. تحب نعمل إيه النهارده؟';
-      } else if (message.contains('اسمك')) {
-        answer = 'أنا Midnight Raven، رفيقك المساعد على سطح المكتب.';
-      } else if (message.contains('شكرا') || message.contains('شكرًا')) {
-        answer = 'العفو! تحت أمرك.';
-      } else {
+        answer = query.isEmpty
+            ? 'فتحت جوجل في المتصفح.'
+            : 'دورتلك على جوجل عن: $query.';
+      } else if (_containsAny(
+          message, const ['الساعه', 'الوقت كام', 'كام الساعه'])) {
+        final now = DateTime.now();
+        final hour = now.hour % 12 == 0 ? 12 : now.hour % 12;
         answer =
-            'سمعتك: "$raw". أقدر أتحكم في حركتي، أفتح المفكرة والحاسبة والملفات، وأفتح أو أبحث في Spotify وYouTube وGoogle وFacebook.';
+            'الساعة دلوقتي $hour:${now.minute.toString().padLeft(2, '0')} ${now.hour < 12 ? 'الصبح' : 'بالليل'}.';
+      } else if (_containsAny(
+          message, const ['النهارده كام', 'تاريخ النهارده', 'النهارده ايه'])) {
+        final now = DateTime.now();
+        answer =
+            'النهارده ${_weekdaysEgyptian[now.weekday - 1]}، ${now.day}/${now.month}/${now.year}.';
+      } else if (_containsAny(message,
+          const ['ازيك', 'عامل ايه', 'عامله ايه', 'اخبارك', 'السلام عليكم'])) {
+        answer = _pick([
+          'وعليكم السلام يا صاحبي! أنا تمام، إنت عامل إيه؟',
+          'الحمد لله كويس، منورني! أساعدك في إيه؟',
+          'أنا تمام وزي الفل. قولّي محتاج إيه.',
+        ]);
+      } else if (_containsAny(message, const ['اسمك', 'انت مين', 'مين انت'])) {
+        answer =
+            'أنا Nemo، مساعدك الصغير على الكمبيوتر. أقدر أفتح شوية برامج ومواقع وأرد عليك بالمصري.';
+      } else if (_containsAny(
+          message, const ['تقدر تعمل ايه', 'بتعرف تعمل ايه', 'ساعدني'])) {
+        answer =
+            'أقدر أفتح المفكرة والحاسبة ومستكشف الملفات والرسام ومدير المهام وWord وExcel وPowerPoint وVS Code، وأبحثلك على YouTube أو Spotify، وكمان أقولك الوقت والتاريخ. جرّب تقول: «افتحلي الحاسبة».';
+      } else if (_containsAny(
+          message, const ['شكرا', 'تسلم', 'حبيبي', 'كتر خيرك'])) {
+        answer = _pick([
+          'العفو يا كبير، تحت أمرك.',
+          'حبيبي! أنا موجود.',
+          'ولا يهمك، أي خدمة.'
+        ]);
+      } else if (_containsAny(
+          message, const ['نكتة', 'ضحكني', 'قول حاجه تضحك'])) {
+        answer = _pick([
+          'مرة كمبيوتر بردان، قفل الويندوز عشان يدفى.',
+          'واحد بيذاكر قدام المراية، قال لنفسه: إنت مستواك بيعكس نفسه.',
+          'مرة واحد اشترى سرير دورين، نام تحت عشان ما يحبش يطلع على الناس.',
+          'مرة ملف راح للدكتور، قاله: عندي ضغط. قاله: طب فك الضغط الأول.',
+        ]);
+      } else if (_containsAny(
+          message, const ['انت جامد', 'عاش', 'برافو', 'شطور', 'شطوره'])) {
+        answer = _pick([
+          'حبيبي، ده من ذوقك! أعملك إيه كمان؟',
+          'تسلم يا صاحبي، لسه عندي حركات تانية.',
+          'عاش كلامك! قولّي نكمل في إيه.',
+        ]);
+      } else if (_containsAny(
+          message, const ['مش فاهم', 'مش فاهمه', 'بذاكر', 'مذاكره'])) {
+        answer =
+            'ولا يهمك، ابعتلي اسم المادة أو اكتب الجزء اللي واقف معاك، وأنا أساعدك ترتبه وأشرحه ببساطة.';
+      } else if (_containsAny(
+          message, const ['زهقان', 'مخنوق', 'متضايق', 'تعبان'])) {
+        answer = _pick([
+          'مالك بس؟ خد نفس وقلّي تحب أساعدك في حاجة ولا نتكلم شوية؟',
+          'أنا معاك. تحب أفتحلك حاجة تغيّر جو ولا تحكيلي اللي مضايقك؟',
+          'يوم تقيل؟ نقدر ناخدها واحدة واحدة. محتاج مني إيه دلوقتي؟',
+        ]);
+      } else if (_containsAny(message,
+              const ['افتحه تاني', 'افتحها تاني', 'عيد فتحه', 'عيد فتحها']) &&
+          _lastOpenedApp != null) {
+        final app = _matchDesktopApp(_lastOpenedApp!.toLowerCase());
+        if (app == null) {
+          answer = 'مش فاكر أمر فتح صالح للتطبيق ده. قولّي اسمه تاني.';
+        } else {
+          await Process.start(app.$1, [], runInShell: false);
+          answer = 'حاضر، فتحتلك ${app.$2} تاني.';
+        }
+      } else {
+        answer = _pick([
+          'فاهم إنك بتقول: "$raw"، بس محتاج توضحلي عايز أعمل إيه بالظبط. ممكن تكتبلي اسم برنامج أو موقع.',
+          'وصلتني رسالتك يا صاحبي. لو قصدك أفتح برنامج، قول مثلًا: «افتحلي Word» أو «دورلي على أغنية في Spotify».',
+          'مش عايز أخمّن وأعمل حاجة غلط. وضّحلي اسم التطبيق أو المطلوب وأنا أحاول أساعدك.',
+        ]);
       }
     } catch (_) {
       answer = 'معرفتش أنفذ الطلب. اتأكد إن البرنامج أو المتصفح متاح.';
@@ -241,6 +368,49 @@ class _AssistantPanelState extends State<AssistantPanel> {
     });
     await _speak(answer);
   }
+
+  String _pick(List<String> options) {
+    final answer = options[_replyCursor % options.length];
+    _replyCursor++;
+    return answer;
+  }
+
+  (String, String)? _matchDesktopApp(String message) {
+    const apps = <(String, String, List<String>)>[
+      ('notepad.exe', 'المفكرة', ['المفكره', 'نوت باد', 'notepad']),
+      ('calc.exe', 'الحاسبة', ['الحاسبه', 'اله الحاسبه', 'calculator', 'calc']),
+      (
+        'explorer.exe',
+        'مستكشف الملفات',
+        ['مستكشف الملفات', 'الملفات', 'file explorer']
+      ),
+      ('mspaint.exe', 'الرسام', ['الرسام', 'paint']),
+      (
+        'taskmgr.exe',
+        'مدير المهام',
+        ['مدير المهام', 'task manager', 'تاسك مانجر']
+      ),
+      ('winword.exe', 'Word', ['وورد', 'word']),
+      ('excel.exe', 'Excel', ['اكسل', 'excel']),
+      ('powerpnt.exe', 'PowerPoint', ['باوربوينت', 'powerpoint']),
+      ('code.exe', 'VS Code', ['vs code', 'visual studio code', 'كود']),
+    ];
+    for (final app in apps) {
+      if (_containsAny(message, app.$3)) return (app.$1, app.$2);
+    }
+    return null;
+  }
+
+  String _searchTerms(String raw) => raw
+      .replaceAll(
+        RegExp(
+          r'(?:افتحلي|افتح|شغللي|شغل|دورلي|دور|ابحثلي|ابحث|جيبلي|هاتلي|هات|عن|على|في|أغاني|اغاني|أغنية|اغنيه|فيديو|موسيقى|سبوتيفاي|spotify|يوتيوب|youtube|جوجل|google)',
+          caseSensitive: false,
+        ),
+        ' ',
+      )
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 
   @override
   void dispose() {
@@ -263,7 +433,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
                   style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
             ),
             IconButton(
-              tooltip: 'إغلاق لوحة الغراب',
+              tooltip: 'إغلاق لوحة Nemo',
               visualDensity: VisualDensity.compact,
               onPressed: widget.onClose,
               icon: const Icon(Icons.close, size: 18),
@@ -286,7 +456,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
           ),
           const SizedBox(height: 9),
           const Text(
-              'جرّب: اطير • اقف مكاني • شغّل أغاني فيروز على سبوتيفاي • دور على فيديو طبخ في يوتيوب',
+              'جرّب: افتحلي الحاسبة • شغّل أغاني فيروز على Spotify • كام الساعة؟ • دورلي على فيديو طبخ في YouTube',
               textDirection: TextDirection.rtl,
               style: TextStyle(fontSize: 10, color: _muted, height: 1.7)),
           const SizedBox(height: 8),
@@ -295,7 +465,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
             textDirection: TextDirection.rtl,
             style: const TextStyle(fontSize: 12),
             decoration: InputDecoration(
-              hintText: 'اكتب للغراب...',
+              hintText: 'اكتب لـ Nemo...',
               hintTextDirection: TextDirection.rtl,
               filled: true,
               fillColor: Colors.white.withValues(alpha: .06),
@@ -348,3 +518,4 @@ class _AssistantPanelState extends State<AssistantPanel> {
         ],
       );
 }
+
