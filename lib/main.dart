@@ -165,15 +165,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     });
   }
 
-  double _blinkAmount(double t) {
-    double pulse(double center) {
-      final distance = (t - center).abs();
-      final circularDistance = math.min(distance, 1 - distance);
-      return (1 - circularDistance / .012).clamp(0.0, 1.0).toDouble();
-    }
-
-    return math.max(pulse(.08), pulse(.58));
-  }
 
   Offset _clampedPosition(Offset position, Size windowSize) {
     final maxX = math.max(0.0, _screen.width - windowSize.width).toDouble();
