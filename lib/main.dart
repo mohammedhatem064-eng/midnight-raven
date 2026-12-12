@@ -139,6 +139,10 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   bool _windowMoveInProgress = false;
   bool _playing = false;
   bool _audioPaused = false;
+  bool _focusMode = false;
+  Timer? _focusTimer;
+  Timer? _clockTimer;
+  DateTime _now = DateTime.now();
   int _surah = 1;
   int _request = 0;
   String? _error;
@@ -150,6 +154,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _idle.repeat();
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => _now = DateTime.now()); });
     _initializeRoaming();
     _complete = _player.onPlayerComplete.listen((_) {
       if (mounted)
@@ -404,6 +409,12 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     }
   }
 
+  void _startFocus(int minutes) {
+    _focusTimer?.cancel();
+    setState(() { _focusMode = true; _assistantMode = false; });
+    _focusTimer = Timer(Duration(minutes: minutes), () { if (mounted) setState(() => _focusMode = false); });
+  }
+
   Future<void> _togglePanel() async {
     if (_panelTransition || !mounted) return;
     _panelTransition = true;
@@ -475,6 +486,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   @override
   void dispose() {
     _wanderTimer?.cancel();
+    _focusTimer?.cancel();
+    _clockTimer?.cancel();
     _complete?.cancel();
     _player.dispose();
     _wing.dispose();
@@ -508,9 +521,12 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                   animation: _idle,
                   builder: (context, child) {
                     final t = _idle.value;
-                    return CustomPaint(
-                      size: const Size(180, 180),
-                      painter: const NemoPainter(),
+                    return Transform.translate(
+                      offset: Offset(0, math.sin(t * math.pi * 2) * 2.5),
+                      child: const CustomPaint(
+                        size: Size(180, 120),
+                        painter: NemoPainter(),
+                      ),
                     );
                   },
                 ),
@@ -607,6 +623,9 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                               'أقدر أفتح لك القرآن الكريم وأكون رفيق هادي على شاشتك.',
                               textDirection: TextDirection.rtl,
                               style: TextStyle(fontSize: 11, color: muted)),
+                          Text('${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}  •  Nemo جاهز', textDirection: TextDirection.rtl, style: const TextStyle(color: muted)),
+                          Wrap(alignment: WrapAlignment.end, spacing: 6, children: [for (final m in [15, 25, 50]) OutlinedButton(onPressed: _focusMode ? null : () => _startFocus(m), child: Text('تركيز $m د')), if (_focusMode) TextButton(onPressed: () { _focusTimer?.cancel(); setState(() => _focusMode = false); }, child: const Text('إنهاء'))]),
+                          const Text('وضع التركيز يوقف أوامر Nemo فقط ولا يغلق برامج ويندوز.', textDirection: TextDirection.rtl, style: TextStyle(fontSize: 10, color: muted)),
                           const SizedBox(height: 14),
                           Row(children: [
                             const Icon(Icons.menu_book_rounded,
