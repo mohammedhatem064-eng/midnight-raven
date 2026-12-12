@@ -1,33 +1,57 @@
 import 'package:material_ui/material_ui.dart';
 
+/// A softly glowing holographic companion, drawn locally without image assets.
 class NemoPainter extends CustomPainter {
-  const NemoPainter();
+  const NemoPainter({this.phase = 0});
+  final double phase;
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     canvas.save();
     canvas.scale(size.width / 180, size.height / 120);
-    final orange = Paint()..color = const Color(0xFFFF7818);
-    final edge = Paint()..color = const Color(0xFF27303A);
-    final tail = Path()..moveTo(42, 58)..lineTo(12, 34)..lineTo(20, 62)..lineTo(12, 88)..lineTo(44, 73)..close();
-    canvas.drawPath(tail, orange);
-    final body = Path()..moveTo(35, 61)..cubicTo(38, 25, 78, 17, 120, 31)..cubicTo(148, 39, 163, 55, 166, 63)..cubicTo(147, 94, 110, 104, 72, 96)..cubicTo(47, 90, 35, 78, 35, 61)..close();
-    canvas.drawPath(body, orange);
-    canvas.drawPath(body, Paint()..color = const Color(0xFF27303A)..style = PaintingStyle.stroke..strokeWidth = 4);
-    for (final x in [68.0, 119.0]) {
-      final band = Path()..moveTo(x - 7, 28)..quadraticBezierTo(x - 15, 62, x - 5, 98)..lineTo(x + 7, 95)..quadraticBezierTo(x - 3, 62, x + 6, 31)..close();
-      canvas.drawPath(band, Paint()..color = const Color(0xFFFFF8EA));
-    }
-    canvas.drawCircle(const Offset(145, 49), 10, edge);
-    canvas.drawCircle(const Offset(146, 48), 6, Paint()..color = Colors.white);
-    canvas.drawCircle(const Offset(148, 48), 3, edge);
+    final bob = phase * 4;
+    final center = Offset(90, 57 + bob);
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(90, 110), width: 76, height: 9),
+      Paint()..color = const Color(0x332AC7E8),
+    );
+    canvas.drawCircle(
+      center,
+      39,
+      Paint()
+        ..shader = const RadialGradient(colors: [
+          Color(0x6635D9F5), Color(0x33276CFF), Color(0x0A9D4DFF), Colors.transparent,
+        ]).createShader(Rect.fromCircle(center: center, radius: 43)),
+    );
+    final aura = Paint()
+      ..color = const Color(0x773DE6F2)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    canvas.drawOval(Rect.fromCenter(center: center, width: 48, height: 61), aura);
+    final glow = Paint()
+      ..shader = const RadialGradient(colors: [
+        Color(0xDDF4FFFF), Color(0xAA76F1FF), Color(0x885B83FF), Color(0x227936E8),
+      ], stops: [0, .32, .72, 1]).createShader(Rect.fromCenter(center: center, width: 40, height: 54));
+    canvas.drawOval(Rect.fromCenter(center: center, width: 40, height: 54), glow);
+    final ribbon = Paint()
+      ..color = const Color(0xCCF7FFFF)
+      ..strokeWidth = 3
+      ..strokeCap = StrokeCap.round
+      ..style = PaintingStyle.stroke;
+    final curve = Path()
+      ..moveTo(77, 55 + bob)
+      ..cubicTo(79, 39 + bob, 101, 39 + bob, 103, 55 + bob)
+      ..cubicTo(104, 71 + bob, 83, 74 + bob, 79, 60 + bob);
+    canvas.drawPath(curve, ribbon);
+    canvas.drawCircle(Offset(75 + phase * 3, 44 + bob), 2, Paint()..color = const Color(0xCCB8FBFF));
+    canvas.drawCircle(Offset(105 - phase * 3, 70 + bob), 1.6, Paint()..color = const Color(0xAA9FB8FF));
     canvas.restore();
   }
+
   @override
-  bool shouldRepaint(covariant NemoPainter oldDelegate) => false;
+  bool shouldRepaint(covariant NemoPainter old) => phase != old.phase;
 }
-
-
 /// A small, folded-wing raven rendered in a quiet black-and-white palette.
 class RavenPerchedPainter extends CustomPainter {
   const RavenPerchedPainter({

@@ -186,7 +186,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       if (mounted && !_panelOpen) {
         _position = _clampedPosition(
           Offset(math.max(12, s.width - _petWindowSize.width - 24),
-              math.max(24, s.height * .42)),
+              math.max(24, s.height - _petWindowSize.height - 24)),
           _petWindowSize,
         );
         await windowManager.setPosition(_position);
@@ -516,7 +516,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                       offset: Offset(0, math.sin(t * math.pi * 2) * 2.5),
                       child: const CustomPaint(
                         size: Size(180, 120),
-                        painter: NemoPainter(),
+                        painter: NemoPainter(phase: t),
                       ),
                     );
                   },
