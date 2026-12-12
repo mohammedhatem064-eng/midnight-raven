@@ -8,7 +8,7 @@ void main() {
       (tester) async {
     await tester.pumpWidget(const MidnightRavenMobileApp());
 
-    expect(find.text('Midnight Raven'), findsOneWidget);
+    expect(find.text('Nemo'), findsOneWidget);
     expect(find.text('مزامنة الرسائل'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
