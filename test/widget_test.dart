@@ -15,13 +15,9 @@ void main() {
     final bird = find.byWidgetPredicate((widget) =>
         widget is CustomPaint && widget.painter is NemoPainter);
     expect(bird, findsOneWidget);
-    final firstFrame =
-        tester.widget<CustomPaint>(bird).painter as NemoPainter;
 
-    // The head and eye should visibly change while the raven stays on its perch.
+    // Nemo renders safely at the screen edge.
     await tester.pump(const Duration(milliseconds: 400));
-    final nextFrame =
-        tester.widget<CustomPaint>(bird).painter as NemoPainter;
     await tester.pump(const Duration(milliseconds: 700));
     expect(tester.takeException(), isNull);
 
