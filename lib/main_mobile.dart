@@ -8,7 +8,7 @@ class MidnightRavenMobileApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Midnight Raven',
+        title: 'Nemo',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
           brightness: Brightness.dark,
@@ -35,7 +35,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: const Text('Midnight Raven'),
+          title: const Text('Nemo'),
           centerTitle: false,
           backgroundColor: Colors.transparent,
         ),
@@ -46,7 +46,7 @@ class _MobileHomePageState extends State<MobileHomePage> {
               const Center(
                 child: CustomPaint(
                   size: Size(64, 64),
-                  painter: RavenPerchedPainter(),
+                  painter: NemoPainter(),
                 ),
               ),
               const SizedBox(height: 18),

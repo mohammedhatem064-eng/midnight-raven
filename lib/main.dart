@@ -17,7 +17,7 @@ Future<void> main() async {
   try {
     await windowManager.ensureInitialized();
     const options = WindowOptions(
-      title: 'Midnight Raven',
+      title: 'Nemo',
       size: _petWindowSize,
       center: true,
       backgroundColor: Colors.transparent,
@@ -510,12 +510,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                     final t = _idle.value;
                     return CustomPaint(
                       size: const Size(180, 180),
-                      painter: RavenPerchedPainter(
-                        blink: _blinkAmount(t),
-                        breath: math.sin(t * math.pi * 2) * 1.5,
-                        gaze: math.sin(t * math.pi * 2) * 2.0,
-                        headTurn: math.sin(t * math.pi * 2 + .7) * .14,
-                      ),
+                      painter: const NemoPainter(),
                     );
                   },
                 ),
@@ -574,14 +569,14 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                           Row(children: [
                             const CustomPaint(
                                 size: Size(34, 34),
-                                painter: RavenHeadPainter()),
+                                painter: NemoPainter()),
                             const SizedBox(width: 10),
                             const Expanded(
                                 child: Column(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                  Text('MIDNIGHT RAVEN',
+                                  Text('NEMO',
                                       style: TextStyle(
                                           fontSize: 11,
                                           letterSpacing: 2,
@@ -603,7 +598,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                                 icon: const Icon(Icons.close, size: 19)),
                           ]),
                           const SizedBox(height: 10),
-                          const Text('أهلًا، أنا الغراب بتاعك 🖤',
+                          const Text('أهلًا، أنا Nemo 🐠',
                               textDirection: TextDirection.rtl,
                               style: TextStyle(
                                   fontSize: 17, fontWeight: FontWeight.w600)),

@@ -13,15 +13,15 @@ void main() {
     expect(find.byType(RavenPet), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
     final bird = find.byWidgetPredicate((widget) =>
-        widget is CustomPaint && widget.painter is RavenPerchedPainter);
+        widget is CustomPaint && widget.painter is NemoPainter);
     expect(bird, findsOneWidget);
     final firstFrame =
-        tester.widget<CustomPaint>(bird).painter as RavenPerchedPainter;
+        tester.widget<CustomPaint>(bird).painter as NemoPainter;
 
     // The head and eye should visibly change while the raven stays on its perch.
     await tester.pump(const Duration(milliseconds: 400));
     final nextFrame =
-        tester.widget<CustomPaint>(bird).painter as RavenPerchedPainter;
+        tester.widget<CustomPaint>(bird).painter as NemoPainter;
     expect(nextFrame.breath, isNot(firstFrame.breath));
     expect(nextFrame.gaze, isNot(firstFrame.gaze));
     expect(nextFrame.headTurn, isNot(firstFrame.headTurn));

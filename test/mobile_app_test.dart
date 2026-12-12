@@ -13,7 +13,7 @@ void main() {
     expect(
       find.byWidgetPredicate(
         (widget) =>
-            widget is CustomPaint && widget.painter is RavenPerchedPainter,
+            widget is CustomPaint && widget.painter is NemoPainter,
       ),
       findsOneWidget,
     );
