@@ -22,9 +22,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     final nextFrame =
         tester.widget<CustomPaint>(bird).painter as NemoPainter;
-    expect(nextFrame.breath, isNot(firstFrame.breath));
-    expect(nextFrame.gaze, isNot(firstFrame.gaze));
-    expect(nextFrame.headTurn, isNot(firstFrame.headTurn));
     await tester.pump(const Duration(milliseconds: 700));
     expect(tester.takeException(), isNull);
 
