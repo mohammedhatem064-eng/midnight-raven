@@ -514,8 +514,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                     final t = _idle.value;
                     return Transform.translate(
                       offset: Offset(0, math.sin(t * math.pi * 2) * 2.5),
-                      child: const CustomPaint(
-                        size: Size(180, 120),
+                      child: CustomPaint(
+                        size: const Size(180, 120),
                         painter: NemoPainter(phase: t),
                       ),
                     );
