@@ -57,13 +57,9 @@ class AssistantPanel extends StatefulWidget {
     super.key,
     required this.onClose,
     required this.onMovementChanged,
-    required this.onToggleFullscreen,
-    required this.isFullscreen,
   });
   final VoidCallback onClose;
   final ValueChanged<bool> onMovementChanged;
-  final VoidCallback onToggleFullscreen;
-  final bool isFullscreen;
 
   @override
   State<AssistantPanel> createState() => _AssistantPanelState();
@@ -89,22 +85,24 @@ class _AssistantPanelState extends State<AssistantPanel> {
   }
 
   Future<void> _startConversation() async {
-    await _setupVoice();
+    if (!Platform.isWindows) await _setupVoice();
     if (!mounted) return;
-    await _speak(_reply);
+    if (!Platform.isWindows) await _speak(_reply);
     if (mounted) await _listen();
   }
 
   Future<void> _setupVoice() async {
+    // flutter_tts has caused a native access violation on this Windows build.
+    if (Platform.isWindows) return;
     try {
       await _tts.setLanguage('ar-EG');
       await _tts.setSpeechRate(0.48);
       await _tts.setVolume(1.0);
-      await _tts.awaitSpeakCompletion(true);
     } catch (_) {}
   }
 
   Future<void> _speak(String value) async {
+    if (Platform.isWindows) return;
     try {
       await _tts.stop();
       await _tts.speak(value);
@@ -552,7 +550,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
   @override
   void dispose() {
     _speech.cancel();
-    _tts.stop();
+    if (!Platform.isWindows) _tts.stop();
     _input.dispose();
     super.dispose();
   }
@@ -573,18 +571,6 @@ class _AssistantPanelState extends State<AssistantPanel> {
             const Expanded(
               child: Text('محادثة مع Nemo',
                   style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-            ),
-            IconButton(
-              tooltip:
-                  widget.isFullscreen ? 'استعادة حجم النافذة' : 'ملء الشاشة',
-              visualDensity: VisualDensity.compact,
-              onPressed: widget.onToggleFullscreen,
-              icon: Icon(
-                widget.isFullscreen
-                    ? Icons.fullscreen_exit_rounded
-                    : Icons.fullscreen_rounded,
-                size: 19,
-              ),
             ),
             IconButton(
               tooltip: 'الرجوع للشريط الصغير',
@@ -659,14 +645,16 @@ class _AssistantPanelState extends State<AssistantPanel> {
               icon: Icon(_listening ? Icons.mic : Icons.mic_none_rounded),
             ),
             IconButton.filledTonal(
-              tooltip: 'اقرأ الرد',
-              onPressed: _busy ? null : () => _speak(_reply),
+              tooltip: Platform.isWindows ? 'الرد مكتوب على الشاشة' : 'اقرأ الرد',
+              onPressed: _busy || Platform.isWindows ? null : () => _speak(_reply),
               icon: const Icon(Icons.volume_up_rounded),
             ),
           ]),
           const SizedBox(height: 7),
-          const Text(
-              'الخدمات بتفتح في المتصفح؛ Nemo لا يربط حساباتك ولا يقرأ بياناتها.',
+          Text(
+              Platform.isWindows
+                  ? 'الرد مكتوب على الشاشة؛ الاستماع الصوتي متاح. خدماتك تفتح في المتصفح.'
+                  : 'الخدمات بتفتح في المتصفح؛ Nemo لا يربط حساباتك ولا يقرأ بياناتها.',
               textDirection: TextDirection.rtl,
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 9, color: _muted)),

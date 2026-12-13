@@ -48,7 +48,7 @@ const muted = Color(0xFFA5A5A5);
 const accent = Color(0xFFE2E2E2);
 // A slim floating dock inspired by the requested desktop reference.
 const Size _petWindowSize = Size(540, 94);
-const Size _conversationWindowSize = Size(920, 720);
+const Size _conversationWindowSize = Size(390, 590);
 const double _ravenFootOffsetY = 139;
 const double _ravenBodyOffsetX = 108;
 
@@ -135,8 +135,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   Size _screen = const Size(1280, 800);
   bool _panelOpen = false;
   bool _panelTransition = false;
-  bool _assistantFullscreen = false;
-  Offset _returnPosition = const Offset(80, 22);
   bool _quranLoaded = false;
   bool _surahNamesFailed = false;
   bool _assistantMode = false;
@@ -423,10 +421,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     _wanderTimer?.cancel();
     _wanderTimer = null;
     final windowSize = opening ? const Size(390, 590) : _petWindowSize;
-    final nextPosition = _clampedPosition(
-      !opening && _assistantFullscreen ? _returnPosition : _position,
-      windowSize,
-    );
+    final nextPosition = _clampedPosition(_position, windowSize);
 
     if (opening) {
       _wanderTimer?.cancel();
@@ -437,10 +432,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     }
 
     try {
-      if (!opening && _assistantFullscreen) {
-        await windowManager.setFullScreen(false);
-        _assistantFullscreen = false;
-      }
       while (_windowMoveInProgress) {
         await Future<void>.delayed(const Duration(milliseconds: 12));
       }
@@ -453,7 +444,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         _panelOpen = opening;
         if (!opening) {
           _assistantMode = false;
-          _assistantFullscreen = false;
         }
       });
       if (!opening) _idle.repeat();
@@ -497,55 +487,25 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     _panelTransition = true;
     try {
       _wanderTimer?.cancel();
-      _returnPosition = _position;
       await windowManager.setSize(_conversationWindowSize);
-      final nextPosition = _clampedPosition(_position, _conversationWindowSize);
+      final nextPosition = _clampedPosition(
+        Offset(
+          (_screen.width - _conversationWindowSize.width) / 2,
+          (_screen.height - _conversationWindowSize.height) / 2,
+        ),
+        _conversationWindowSize,
+      );
       await windowManager.setPosition(nextPosition);
-      await windowManager.setFullScreen(true);
       if (!mounted) return;
       _position = nextPosition;
       setState(() {
         _panelOpen = true;
         _assistantMode = true;
-        _assistantFullscreen = true;
       });
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('تعذر فتح المساعد دلوقتي.')),
-        );
-      }
-    } finally {
-      _panelTransition = false;
-    }
-  }
-
-  Future<void> _toggleAssistantFullscreen() async {
-    if (_panelTransition || !mounted) return;
-    _panelTransition = true;
-    try {
-      if (_assistantFullscreen) {
-        await windowManager.setFullScreen(false);
-        await windowManager.setSize(_conversationWindowSize);
-        final centered = _clampedPosition(
-          Offset(
-            (_screen.width - _conversationWindowSize.width) / 2,
-            (_screen.height - _conversationWindowSize.height) / 2,
-          ),
-          _conversationWindowSize,
-        );
-        await windowManager.setPosition(centered);
-        _position = centered;
-      } else {
-        _returnPosition = _position;
-        await windowManager.setSize(_conversationWindowSize);
-        await windowManager.setFullScreen(true);
-      }
-      if (mounted) setState(() => _assistantFullscreen = !_assistantFullscreen);
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر تغيير حجم نافذة Nemo.')),
         );
       }
     } finally {
@@ -655,10 +615,17 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                           BoxShadow(color: Color(0x6671DEE4), blurRadius: 15),
                         ],
                       ),
-                      child: const Center(
-                        child: CustomPaint(
-                          size: Size(48, 48),
-                          painter: NemoBotPainter(),
+                      child: AnimatedBuilder(
+                        animation: _idle,
+                        builder: (_, child) => Transform.translate(
+                          offset: Offset(0, math.sin(_idle.value * math.pi * 2) * 1.5),
+                          child: child,
+                        ),
+                        child: const Center(
+                          child: CustomPaint(
+                            size: Size(48, 48),
+                            painter: NemoBotPainter(),
+                          ),
                         ),
                       ),
                     ),
@@ -696,27 +663,22 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         ),
       );
 
-  Widget _waveform(Color color) => SizedBox(
+  Widget _waveform(Color color) {
+    const baseHeights = [5.0, 10.0, 16.0, 24.0, 14.0, 20.0, 8.0, 13.0, 5.0];
+    return AnimatedBuilder(
+      animation: _idle,
+      builder: (_, __) => SizedBox(
         width: 66,
         height: 34,
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            for (final height in const [
-              5.0,
-              10.0,
-              16.0,
-              24.0,
-              14.0,
-              20.0,
-              8.0,
-              13.0,
-              5.0
-            ])
+            for (var i = 0; i < baseHeights.length; i++)
               Container(
                 width: 2.5,
-                height: height,
+                height: baseHeights[i] *
+                    (.55 + .45 * math.sin(_idle.value * math.pi * 2 + i * .7).abs()),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: .82),
                   borderRadius: BorderRadius.circular(4),
@@ -724,97 +686,16 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
               )
           ],
         ),
-      );
+      ),
+    );
+  }
 
   Widget _assistantView() => AssistantPanel(
         onMovementChanged: _setMovement,
         onClose: _togglePanel,
-        onToggleFullscreen: _toggleAssistantFullscreen,
-        isFullscreen: _assistantFullscreen,
-      );
-
-  Widget _fullscreenAssistant() => Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF0B2429), Color(0xFF14343A), Color(0xFF101F2A)],
-          ),
-        ),
-        child: Stack(
-          children: [
-            Positioned(
-              top: -210,
-              right: -100,
-              child: IgnorePointer(
-                child: Container(
-                  width: 580,
-                  height: 580,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [Color(0x3355DDE0), Color(0x0033A7B0)],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              bottom: -240,
-              left: -110,
-              child: IgnorePointer(
-                child: Container(
-                  width: 620,
-                  height: 620,
-                  decoration: const BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: RadialGradient(
-                      colors: [Color(0x223D9AB0), Color(0x003D9AB0)],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            SafeArea(
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: 980,
-                    maxHeight: 820,
-                  ),
-                  child: Container(
-                    width: double.infinity,
-                    height: double.infinity,
-                    margin: const EdgeInsets.all(26),
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: const Color(0xC914282E),
-                      borderRadius: BorderRadius.circular(30),
-                      border: Border.all(color: const Color(0x555DD0D0)),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Color(0x3326BFC7),
-                          blurRadius: 56,
-                          spreadRadius: 2,
-                        ),
-                        BoxShadow(
-                          color: Colors.black38,
-                          blurRadius: 32,
-                          offset: Offset(0, 18),
-                        ),
-                      ],
-                    ),
-                    child: _assistantView(),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
       );
 
   Widget _servicePanel() {
-    if (_assistantMode && _assistantFullscreen) return _fullscreenAssistant();
     return Container(
       margin: const EdgeInsets.all(8),
       padding: const EdgeInsets.all(17),
