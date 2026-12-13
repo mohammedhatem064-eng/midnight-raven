@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:ffi' show AllocatorAlloc, NativeType, Pointer, StructPointer;
 import 'dart:math' as math;
 import 'package:audioplayers/audioplayers.dart';
 import 'package:ffi/ffi.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:midnight_raven/raven_art.dart';
 import 'package:http/http.dart' as http;
@@ -44,7 +46,8 @@ const ink = Color(0xFF080808);
 const silver = Color(0xFFE7E7E7);
 const muted = Color(0xFFA5A5A5);
 const accent = Color(0xFFE2E2E2);
-const Size _petWindowSize = Size(180, 190);
+// A slim floating dock inspired by the requested desktop reference.
+const Size _petWindowSize = Size(540, 94);
 const double _ravenFootOffsetY = 139;
 const double _ravenBodyOffsetX = 108;
 
@@ -93,7 +96,7 @@ class MidnightRavenApp extends StatelessWidget {
   const MidnightRavenApp({super.key});
   @override
   Widget build(BuildContext context) => MaterialApp(
-        title: 'Midnight Raven',
+        title: 'Nemo',
         debugShowCheckedModeBanner: false,
         theme: ThemeData.dark(useMaterial3: true).copyWith(
           scaffoldBackgroundColor: Colors.transparent,
@@ -154,7 +157,9 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _idle.repeat();
-    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => _now = DateTime.now()); });
+    _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _now = DateTime.now());
+    });
     _initializeRoaming();
     _complete = _player.onPlayerComplete.listen((_) {
       if (mounted)
@@ -164,7 +169,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         });
     });
   }
-
 
   Offset _clampedPosition(Offset position, Size windowSize) {
     final maxX = math.max(0.0, _screen.width - windowSize.width).toDouble();
@@ -185,8 +189,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       // The window may have been opened while display information was loading.
       if (mounted && !_panelOpen) {
         _position = _clampedPosition(
-          Offset(math.max(12, s.width - _petWindowSize.width - 24),
-              math.max(24, s.height - _petWindowSize.height - 24)),
+          Offset((s.width - _petWindowSize.width) / 2, 22),
           _petWindowSize,
         );
         await windowManager.setPosition(_position);
@@ -400,12 +403,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     }
   }
 
-  void _startFocus(int minutes) {
-    _focusTimer?.cancel();
-    setState(() { _focusMode = true; _assistantMode = false; });
-    _focusTimer = Timer(Duration(minutes: minutes), () { if (mounted) setState(() => _focusMode = false); });
-  }
-
   Future<void> _togglePanel() async {
     if (_panelTransition || !mounted) return;
     _panelTransition = true;
@@ -414,7 +411,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     final oldPosition = _position;
     _wanderTimer?.cancel();
     _wanderTimer = null;
-    final windowSize = opening ? const Size(370, 570) : _petWindowSize;
+    final windowSize = opening ? const Size(390, 590) : _petWindowSize;
     final nextPosition = _clampedPosition(_position, windowSize);
 
     if (opening) {
@@ -454,7 +451,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       _position = oldPosition;
       try {
         await windowManager.setSize(
-          wasOpen ? const Size(370, 570) : _petWindowSize,
+          wasOpen ? const Size(390, 590) : _petWindowSize,
         );
         await windowManager.setPosition(oldPosition);
       } catch (_) {}
@@ -474,11 +471,57 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     }
   }
 
+  Future<void> _openAssistantFromHud() async {
+    if (_panelTransition || !mounted) return;
+    _panelTransition = true;
+    try {
+      _wanderTimer?.cancel();
+      await windowManager.setSize(const Size(390, 590));
+      final nextPosition = _clampedPosition(_position, const Size(390, 590));
+      await windowManager.setPosition(nextPosition);
+      if (!mounted) return;
+      _position = nextPosition;
+      setState(() {
+        _panelOpen = true;
+        _assistantMode = true;
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر فتح المساعد دلوقتي.')),
+        );
+      }
+    } finally {
+      _panelTransition = false;
+    }
+  }
+
+  void _startFocus(int minutes) {
+    _focusTimer?.cancel();
+    setState(() {
+      _focusMode = true;
+      _assistantMode = false;
+    });
+    _focusTimer = Timer(Duration(minutes: minutes), () {
+      if (mounted) setState(() => _focusMode = false);
+    });
+  }
+
+  Future<void> _pickFocusApp() async {
+    final file = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: const ['exe'],
+    );
+    if (file?.path == null) return;
+    await Process.start(file!.path!, const []);
+    if (mounted) _startFocus(25);
+  }
+
   @override
   void dispose() {
-    _wanderTimer?.cancel();
-    _focusTimer?.cancel();
     _clockTimer?.cancel();
+    _focusTimer?.cancel();
+    _wanderTimer?.cancel();
     _complete?.cancel();
     _player.dispose();
     _wing.dispose();
@@ -492,40 +535,138 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         backgroundColor: Colors.transparent,
         body: Stack(children: [
           if (!_panelOpen)
-            Center(
-                child: GestureDetector(
-              onTap: _togglePanel,
+            GestureDetector(
               onPanUpdate: (d) {
                 _wanderTimer?.cancel();
-                _position = _clampedPosition(
-                  _position + d.delta,
-                  _petWindowSize,
-                );
+                _position =
+                    _clampedPosition(_position + d.delta, _petWindowSize);
                 windowManager.setPosition(_position).catchError((_) {});
               },
-              onPanEnd: (_) {
-                _startWandering();
-              },
-              child: Transform.scale(
-                scale: .48,
-                child: AnimatedBuilder(
-                  animation: _idle,
-                  builder: (context, child) {
-                    final t = _idle.value;
-                    return Transform.translate(
-                      offset: Offset(0, math.sin(t * math.pi * 2) * 2.5),
-                      child: CustomPaint(
-                        size: const Size(180, 120),
-                        painter: NemoPainter(phase: t),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ))
+              onPanEnd: (_) => _startWandering(),
+              child: _compactHud(),
+            )
           else
             _servicePanel(),
         ]),
+      );
+
+  Widget _compactHud() => Container(
+        margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        padding: const EdgeInsets.symmetric(horizontal: 17, vertical: 9),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xEE102329), Color(0xF0183437), Color(0xEE101C25)],
+          ),
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: const Color(0x775AC9CE)),
+          boxShadow: const [
+            BoxShadow(
+                color: Color(0x5539C4C8), blurRadius: 24, spreadRadius: 1),
+            BoxShadow(
+                color: Colors.black54, blurRadius: 18, offset: Offset(0, 7)),
+          ],
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'اتكلم مع Nemo',
+              onPressed: _openAssistantFromHud,
+              icon: Icon(Icons.mic_rounded,
+                  color: _assistantMode
+                      ? const Color(0xFF76F0E2)
+                      : const Color(0xFF74DDE0),
+                  size: 21),
+            ),
+            const SizedBox(width: 4),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: _togglePanel,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _waveform(const Color(0xFF67E0E4)),
+                    const SizedBox(width: 15),
+                    Container(
+                      width: 62,
+                      height: 62,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF19343B),
+                        border: Border.all(color: const Color(0x8874E2E2)),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x6671DEE4), blurRadius: 15),
+                        ],
+                      ),
+                      child: const Center(
+                        child: CustomPaint(
+                          size: Size(48, 48),
+                          painter: NemoBotPainter(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 15),
+                    _waveform(const Color(0xFFE2C78E)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}',
+                  style: const TextStyle(
+                    color: Color(0xFFE7F4F3),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const Text('NEMO • جاهز',
+                    style: TextStyle(color: Color(0xFF9CB9BA), fontSize: 9)),
+              ],
+            ),
+            IconButton(
+              tooltip: 'الخدمات والإعدادات',
+              onPressed: _togglePanel,
+              icon: const Icon(Icons.more_horiz_rounded,
+                  color: Color(0xFFE5D6AC), size: 23),
+            ),
+          ],
+        ),
+      );
+
+  Widget _waveform(Color color) => SizedBox(
+        width: 66,
+        height: 34,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            for (final height in const [
+              5.0,
+              10.0,
+              16.0,
+              24.0,
+              14.0,
+              20.0,
+              8.0,
+              13.0,
+              5.0
+            ])
+              Container(
+                width: 2.5,
+                height: height,
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: .82),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              )
+          ],
+        ),
       );
 
   Widget _servicePanel() => Container(
@@ -575,8 +716,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                       children: [
                           Row(children: [
                             const CustomPaint(
-                                size: Size(34, 34),
-                                painter: NemoPainter()),
+                                size: Size(34, 34), painter: NemoBotPainter()),
                             const SizedBox(width: 10),
                             const Expanded(
                                 child: Column(
@@ -610,14 +750,101 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                               style: TextStyle(
                                   fontSize: 17, fontWeight: FontWeight.w600)),
                           const SizedBox(height: 5),
-                          const Text(
-                              'أقدر أفتح لك القرآن الكريم وأكون رفيق هادي على شاشتك.',
+                          const Text('رفيقك الصغير، جاهز يساعدك بهدوء.',
                               textDirection: TextDirection.rtl,
                               style: TextStyle(fontSize: 11, color: muted)),
-                          Text('${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}  •  Nemo جاهز', textDirection: TextDirection.rtl, style: const TextStyle(color: muted)),
-                          Wrap(alignment: WrapAlignment.end, spacing: 6, children: [for (final m in [15, 25, 50]) OutlinedButton(onPressed: _focusMode ? null : () => _startFocus(m), child: Text('تركيز $m د')), if (_focusMode) TextButton(onPressed: () { _focusTimer?.cancel(); setState(() => _focusMode = false); }, child: const Text('إنهاء'))]),
-                          const Text('وضع التركيز يوقف أوامر Nemo فقط ولا يغلق برامج ويندوز.', textDirection: TextDirection.rtl, style: TextStyle(fontSize: 10, color: muted)),
                           const SizedBox(height: 14),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: .055),
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: Row(
+                              textDirection: TextDirection.rtl,
+                              children: [
+                                const Icon(Icons.schedule_rounded,
+                                    color: accent),
+                                const SizedBox(width: 9),
+                                Text(
+                                  '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}',
+                                  style: const TextStyle(
+                                      fontSize: 20,
+                                      fontWeight: FontWeight.w700),
+                                ),
+                                const SizedBox(width: 12),
+                                const Expanded(
+                                  child: Text('الجهاز يعمل بشكل طبيعي',
+                                      textDirection: TextDirection.rtl,
+                                      style: TextStyle(
+                                          fontSize: 11, color: muted)),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 9),
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: _focusMode
+                                  ? const Color(0x332D8055)
+                                  : Colors.white.withValues(alpha: .04),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                  color: _focusMode
+                                      ? const Color(0x8878D6A3)
+                                      : Colors.white12),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Text(
+                                  _focusMode
+                                      ? 'وضع التركيز شغال — Nemo مش هينفذ أوامر أثناء الجلسة.'
+                                      : 'وضع تركيز للمذاكرة',
+                                  textDirection: TextDirection.rtl,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 12),
+                                ),
+                                const SizedBox(height: 3),
+                                const Text(
+                                  'لا يقفل البرامج الأخرى أو يوقف إشعارات ويندوز.',
+                                  textDirection: TextDirection.rtl,
+                                  style: TextStyle(fontSize: 10, color: muted),
+                                ),
+                                const SizedBox(height: 7),
+                                Wrap(
+                                  alignment: WrapAlignment.end,
+                                  spacing: 6,
+                                  children: [
+                                    for (final minutes in [15, 25, 50])
+                                      OutlinedButton(
+                                        onPressed: _focusMode
+                                            ? null
+                                            : () => _startFocus(minutes),
+                                        child: Text('$minutes د'),
+                                      ),
+                                    TextButton.icon(
+                                      onPressed: _pickFocusApp,
+                                      icon: const Icon(Icons.apps_rounded,
+                                          size: 16),
+                                      label: const Text('اختار برنامج'),
+                                    ),
+                                    if (_focusMode)
+                                      TextButton(
+                                        onPressed: () {
+                                          _focusTimer?.cancel();
+                                          setState(() => _focusMode = false);
+                                        },
+                                        child: const Text('إنهاء'),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 10),
                           Row(children: [
                             const Icon(Icons.menu_book_rounded,
                                 color: accent, size: 17),
@@ -739,7 +966,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                                 icon: const Icon(Icons.stop_rounded)),
                           ]),
                           const SizedBox(height: 3),
-                          const Text('الغراب واقف بهدوء على جانب الشاشة.',
+                          const Text('Nemo ظاهر في شريط صغير أعلى الشاشة.',
                               textAlign: TextAlign.center,
                               style: TextStyle(fontSize: 9, color: muted)),
                           const Text(
@@ -751,33 +978,5 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
           ),
         ),
       );
-}
-
-class RavenHeadPainter extends CustomPainter {
-  const RavenHeadPainter();
-  @override
-  void paint(Canvas canvas, Size s) {
-    final p = Paint()..color = const Color(0xFF080D18);
-    canvas.drawCircle(Offset(s.width / 2, s.height / 2), s.width / 2,
-        Paint()..color = const Color(0xFF29384F));
-    canvas.drawOval(
-        Rect.fromCenter(
-            center: Offset(s.width * .45, s.height * .55),
-            width: 20,
-            height: 23),
-        p);
-    canvas.drawCircle(Offset(s.width * .55, s.height * .32), 9, p);
-    final beak = Path()
-      ..moveTo(s.width * .69, s.height * .3)
-      ..lineTo(s.width * .98, s.height * .43)
-      ..lineTo(s.width * .68, s.height * .5)
-      ..close();
-    canvas.drawPath(beak, Paint()..color = const Color(0xFF05070D));
-    canvas.drawCircle(
-        Offset(s.width * .6, s.height * .3), 1.8, Paint()..color = silver);
-  }
-
-  @override
-  bool shouldRepaint(covariant RavenHeadPainter old) => false;
 }
 

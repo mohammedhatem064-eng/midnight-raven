@@ -1,57 +1,150 @@
 import 'package:material_ui/material_ui.dart';
 
-/// A softly glowing holographic companion, drawn locally without image assets.
 class NemoPainter extends CustomPainter {
-  const NemoPainter({this.phase = 0});
-  final double phase;
-
+  const NemoPainter();
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
     canvas.save();
     canvas.scale(size.width / 180, size.height / 120);
-    final bob = phase * 4;
-    final center = Offset(90, 57 + bob);
-    canvas.drawOval(
-      Rect.fromCenter(center: const Offset(90, 110), width: 76, height: 9),
-      Paint()..color = const Color(0x332AC7E8),
-    );
-    canvas.drawCircle(
-      center,
-      39,
-      Paint()
-        ..shader = const RadialGradient(colors: [
-          Color(0x6635D9F5), Color(0x33276CFF), Color(0x0A9D4DFF), Colors.transparent,
-        ]).createShader(Rect.fromCircle(center: center, radius: 43)),
-    );
-    final aura = Paint()
-      ..color = const Color(0x773DE6F2)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    canvas.drawOval(Rect.fromCenter(center: center, width: 48, height: 61), aura);
-    final glow = Paint()
-      ..shader = const RadialGradient(colors: [
-        Color(0xDDF4FFFF), Color(0xAA76F1FF), Color(0x885B83FF), Color(0x227936E8),
-      ], stops: [0, .32, .72, 1]).createShader(Rect.fromCenter(center: center, width: 40, height: 54));
-    canvas.drawOval(Rect.fromCenter(center: center, width: 40, height: 54), glow);
-    final ribbon = Paint()
-      ..color = const Color(0xCCF7FFFF)
-      ..strokeWidth = 3
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final curve = Path()
-      ..moveTo(77, 55 + bob)
-      ..cubicTo(79, 39 + bob, 101, 39 + bob, 103, 55 + bob)
-      ..cubicTo(104, 71 + bob, 83, 74 + bob, 79, 60 + bob);
-    canvas.drawPath(curve, ribbon);
-    canvas.drawCircle(Offset(75 + phase * 3, 44 + bob), 2, Paint()..color = const Color(0xCCB8FBFF));
-    canvas.drawCircle(Offset(105 - phase * 3, 70 + bob), 1.6, Paint()..color = const Color(0xAA9FB8FF));
+    final orange = Paint()..color = const Color(0xFFFF7818);
+    final outline = Paint()..color = const Color(0xFF27303A);
+    final tail = Path()
+      ..moveTo(43, 57)
+      ..lineTo(14, 34)
+      ..lineTo(20, 60)
+      ..lineTo(14, 88)
+      ..lineTo(44, 72)
+      ..close();
+    canvas.drawPath(tail, orange);
+    canvas.drawPath(
+        tail,
+        Paint()
+          ..color = const Color(0xFF27303A)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3);
+    final body = Path()
+      ..moveTo(36, 60)
+      ..cubicTo(38, 27, 77, 18, 119, 31)
+      ..cubicTo(145, 39, 159, 54, 165, 63)
+      ..cubicTo(148, 92, 112, 105, 74, 96)
+      ..cubicTo(48, 90, 36, 78, 36, 60)
+      ..close();
+    canvas.drawPath(body, orange);
+    canvas.drawPath(
+        body,
+        Paint()
+          ..color = const Color(0xFF27303A)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 4);
+    for (final x in [69.0, 119.0]) {
+      final band = Path()
+        ..moveTo(x - 7, 27)
+        ..quadraticBezierTo(x - 16, 62, x - 5, 99)
+        ..lineTo(x + 7, 95)
+        ..quadraticBezierTo(x - 3, 62, x + 6, 31)
+        ..close();
+      canvas.drawPath(band, Paint()..color = const Color(0xFFFFF8E8));
+      canvas.drawPath(
+          band,
+          Paint()
+            ..color = const Color(0xFF27303A)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2);
+    }
+    canvas.drawCircle(const Offset(145, 49), 10, outline);
+    canvas.drawCircle(const Offset(146, 48), 6, Paint()..color = Colors.white);
+    canvas.drawCircle(const Offset(148, 48), 3, outline);
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant NemoPainter old) => phase != old.phase;
+  bool shouldRepaint(covariant NemoPainter oldDelegate) => false;
 }
+
+/// Compact teal desktop robot for Nemo's floating HUD and mobile companion.
+class NemoBotPainter extends CustomPainter {
+  const NemoBotPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    canvas.save();
+    canvas.scale(size.width / 180, size.height / 150);
+
+    final glow = Paint()
+      ..shader = const RadialGradient(
+        colors: [Color(0x6649DDE0), Color(0x0034BEC8)],
+      ).createShader(const Rect.fromLTWH(25, 2, 132, 140));
+    canvas.drawOval(const Rect.fromLTWH(25, 2, 132, 140), glow);
+
+    final shellPaint = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [Color(0xFFE8FFFF), Color(0xFF89DDE0), Color(0xFF398D98)],
+      ).createShader(const Rect.fromLTWH(34, 23, 112, 104));
+    final outline = Paint()
+      ..color = const Color(0xFF18363F)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 5;
+
+    // Short antennae and side fins give it a friendly desktop-helper silhouette.
+    final antenna = Paint()
+      ..color = const Color(0xFF9DF8F1)
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(const Offset(69, 34), const Offset(61, 16), antenna);
+    canvas.drawLine(const Offset(111, 34), const Offset(119, 16), antenna);
+    canvas.drawCircle(
+        const Offset(59, 13), 5, Paint()..color = const Color(0xFF70ECE4));
+    canvas.drawCircle(
+        const Offset(121, 13), 5, Paint()..color = const Color(0xFFFFD895));
+
+    final leftFin = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(24, 59, 22, 43),
+      const Radius.circular(10),
+    );
+    final rightFin = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(134, 59, 22, 43),
+      const Radius.circular(10),
+    );
+    canvas.drawRRect(leftFin, shellPaint);
+    canvas.drawRRect(leftFin, outline);
+    canvas.drawRRect(rightFin, shellPaint);
+    canvas.drawRRect(rightFin, outline);
+
+    final head = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(38, 30, 104, 92),
+      const Radius.circular(30),
+    );
+    canvas.drawRRect(head, shellPaint);
+    canvas.drawRRect(head, outline);
+
+    final face = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(49, 47, 82, 57),
+      const Radius.circular(22),
+    );
+    canvas.drawRRect(face, Paint()..color = const Color(0xFF10252E));
+    final eye = Paint()..color = const Color(0xFF87FFF0);
+    canvas.drawOval(const Rect.fromLTWH(65, 62, 15, 20), eye);
+    canvas.drawOval(const Rect.fromLTWH(100, 62, 15, 20), eye);
+    canvas.drawCircle(const Offset(70, 67), 3.5, Paint()..color = Colors.white);
+    canvas.drawCircle(
+        const Offset(105, 67), 3.5, Paint()..color = Colors.white);
+
+    final neck = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(75, 119, 30, 12),
+      const Radius.circular(6),
+    );
+    canvas.drawRRect(neck, Paint()..color = const Color(0xFF61C6CB));
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant NemoBotPainter oldDelegate) => false;
+}
+
 /// A small, folded-wing raven rendered in a quiet black-and-white palette.
 class RavenPerchedPainter extends CustomPainter {
   const RavenPerchedPainter({

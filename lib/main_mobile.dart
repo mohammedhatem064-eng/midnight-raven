@@ -46,12 +46,12 @@ class _MobileHomePageState extends State<MobileHomePage> {
               const Center(
                 child: CustomPaint(
                   size: Size(64, 64),
-                  painter: NemoPainter(),
+                  painter: NemoBotPainter(),
                 ),
               ),
               const SizedBox(height: 18),
               const Text(
-                'رفيقك الصغير',
+                'Nemo رفيقك الصغير',
                 textAlign: TextAlign.center,
                 textDirection: TextDirection.rtl,
                 style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
@@ -116,3 +116,4 @@ class _MobileHomePageState extends State<MobileHomePage> {
         ),
       );
 }
+

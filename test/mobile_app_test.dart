@@ -12,8 +12,7 @@ void main() {
     expect(find.text('مزامنة الرسائل'), findsOneWidget);
     expect(
       find.byWidgetPredicate(
-        (widget) =>
-            widget is CustomPaint && widget.painter is NemoPainter,
+        (widget) => widget is CustomPaint && widget.painter is NemoBotPainter,
       ),
       findsOneWidget,
     );
@@ -31,3 +30,4 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }
+

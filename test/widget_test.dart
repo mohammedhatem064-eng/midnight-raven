@@ -4,19 +4,19 @@ import 'package:midnight_raven/main.dart';
 import 'package:midnight_raven/raven_art.dart';
 
 void main() {
-  testWidgets('Midnight Raven desktop pet renders and animates safely',
-      (tester) async {
+  testWidgets('compact Nemo desktop HUD renders safely', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1;
 
     await tester.pumpWidget(const MidnightRavenApp());
     expect(find.byType(RavenPet), findsOneWidget);
     expect(find.byType(CustomPaint), findsWidgets);
-    final bird = find.byWidgetPredicate((widget) =>
-        widget is CustomPaint && widget.painter is NemoPainter);
+    final bird = find.byWidgetPredicate(
+        (widget) => widget is CustomPaint && widget.painter is NemoBotPainter);
     expect(bird, findsOneWidget);
+    final painter = tester.widget<CustomPaint>(bird).painter as NemoBotPainter;
 
-    // Nemo renders safely at the screen edge.
+    expect(painter.shouldRepaint(const NemoBotPainter()), isFalse);
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(milliseconds: 700));
     expect(tester.takeException(), isNull);
