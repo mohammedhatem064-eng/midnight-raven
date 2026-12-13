@@ -48,6 +48,7 @@ const muted = Color(0xFFA5A5A5);
 const accent = Color(0xFFE2E2E2);
 // A slim floating dock inspired by the requested desktop reference.
 const Size _petWindowSize = Size(540, 94);
+const Size _conversationWindowSize = Size(920, 720);
 const double _ravenFootOffsetY = 139;
 const double _ravenBodyOffsetX = 108;
 
@@ -134,6 +135,8 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   Size _screen = const Size(1280, 800);
   bool _panelOpen = false;
   bool _panelTransition = false;
+  bool _assistantFullscreen = false;
+  Offset _returnPosition = const Offset(80, 22);
   bool _quranLoaded = false;
   bool _surahNamesFailed = false;
   bool _assistantMode = false;
@@ -162,11 +165,12 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     });
     _initializeRoaming();
     _complete = _player.onPlayerComplete.listen((_) {
-      if (mounted)
+      if (mounted) {
         setState(() {
           _playing = false;
           _audioPaused = false;
         });
+      }
     });
   }
 
@@ -282,7 +286,9 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         _panelOpen ||
         _panelTransition ||
         !_moving ||
-        _windowMoveInProgress) return;
+        _windowMoveInProgress) {
+      return;
+    }
     if (_restTicks > 0) {
       _restTicks--;
       return;
@@ -352,11 +358,12 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         _loading = false;
       });
     } catch (_) {
-      if (mounted && id == _request)
+      if (mounted && id == _request) {
         setState(() {
           _loading = false;
           _error = 'تعذر تحميل القرآن. تحقق من الإنترنت.';
         });
+      }
     }
   }
 
@@ -376,30 +383,34 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     try {
       if (_playing) {
         await _player.pause();
-        if (mounted)
+        if (mounted) {
           setState(() {
             _playing = false;
             _audioPaused = true;
           });
+        }
       } else if (_audioPaused) {
         await _player.resume();
-        if (mounted)
+        if (mounted) {
           setState(() {
             _playing = true;
             _audioPaused = false;
           });
+        }
       } else {
         await _player.play(UrlSource(
             'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/$_surah.mp3'));
-        if (mounted)
+        if (mounted) {
           setState(() {
             _playing = true;
             _audioPaused = false;
           });
+        }
       }
     } catch (_) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = 'تعذر تشغيل التلاوة. حاول مرة أخرى.');
+      }
     }
   }
 
@@ -412,7 +423,10 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     _wanderTimer?.cancel();
     _wanderTimer = null;
     final windowSize = opening ? const Size(390, 590) : _petWindowSize;
-    final nextPosition = _clampedPosition(_position, windowSize);
+    final nextPosition = _clampedPosition(
+      !opening && _assistantFullscreen ? _returnPosition : _position,
+      windowSize,
+    );
 
     if (opening) {
       _wanderTimer?.cancel();
@@ -423,6 +437,10 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     }
 
     try {
+      if (!opening && _assistantFullscreen) {
+        await windowManager.setFullScreen(false);
+        _assistantFullscreen = false;
+      }
       while (_windowMoveInProgress) {
         await Future<void>.delayed(const Duration(milliseconds: 12));
       }
@@ -433,7 +451,10 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
       _position = nextPosition;
       setState(() {
         _panelOpen = opening;
-        if (!opening) _assistantMode = false;
+        if (!opening) {
+          _assistantMode = false;
+          _assistantFullscreen = false;
+        }
       });
       if (!opening) _idle.repeat();
 
@@ -476,19 +497,55 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     _panelTransition = true;
     try {
       _wanderTimer?.cancel();
-      await windowManager.setSize(const Size(390, 590));
-      final nextPosition = _clampedPosition(_position, const Size(390, 590));
+      _returnPosition = _position;
+      await windowManager.setSize(_conversationWindowSize);
+      final nextPosition = _clampedPosition(_position, _conversationWindowSize);
       await windowManager.setPosition(nextPosition);
+      await windowManager.setFullScreen(true);
       if (!mounted) return;
       _position = nextPosition;
       setState(() {
         _panelOpen = true;
         _assistantMode = true;
+        _assistantFullscreen = true;
       });
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('تعذر فتح المساعد دلوقتي.')),
+        );
+      }
+    } finally {
+      _panelTransition = false;
+    }
+  }
+
+  Future<void> _toggleAssistantFullscreen() async {
+    if (_panelTransition || !mounted) return;
+    _panelTransition = true;
+    try {
+      if (_assistantFullscreen) {
+        await windowManager.setFullScreen(false);
+        await windowManager.setSize(_conversationWindowSize);
+        final centered = _clampedPosition(
+          Offset(
+            (_screen.width - _conversationWindowSize.width) / 2,
+            (_screen.height - _conversationWindowSize.height) / 2,
+          ),
+          _conversationWindowSize,
+        );
+        await windowManager.setPosition(centered);
+        _position = centered;
+      } else {
+        _returnPosition = _position;
+        await windowManager.setSize(_conversationWindowSize);
+        await windowManager.setFullScreen(true);
+      }
+      if (mounted) setState(() => _assistantFullscreen = !_assistantFullscreen);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تغيير حجم نافذة Nemo.')),
         );
       }
     } finally {
@@ -581,7 +638,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
             Expanded(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTap: _togglePanel,
+                onTap: _openAssistantFromHud,
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -669,314 +726,394 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         ),
       );
 
-  Widget _servicePanel() => Container(
-        margin: const EdgeInsets.all(8),
-        padding: const EdgeInsets.all(17),
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
+  Widget _assistantView() => AssistantPanel(
+        onMovementChanged: _setMovement,
+        onClose: _togglePanel,
+        onToggleFullscreen: _toggleAssistantFullscreen,
+        isFullscreen: _assistantFullscreen,
+      );
+
+  Widget _fullscreenAssistant() => Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [Color(0xF2252525), Color(0xF2141414), Color(0xF2090909)],
+            colors: [Color(0xFF0B2429), Color(0xFF14343A), Color(0xFF101F2A)],
           ),
-          borderRadius: BorderRadius.circular(25),
-          border: Border.all(color: const Color(0x557F96B8)),
-          boxShadow: const [
-            BoxShadow(color: Colors.black54, blurRadius: 24, spreadRadius: 2)
-          ],
         ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(18),
-          child: Stack(
-            clipBehavior: Clip.hardEdge,
-            children: [
-              Positioned(
-                top: -74,
-                right: -64,
-                child: IgnorePointer(
-                  child: Container(
-                    width: 190,
-                    height: 190,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: RadialGradient(
-                        colors: [Color(0x665B5B5B), Color(0x00333333)],
-                      ),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -210,
+              right: -100,
+              child: IgnorePointer(
+                child: Container(
+                  width: 580,
+                  height: 580,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [Color(0x3355DDE0), Color(0x0033A7B0)],
                     ),
                   ),
                 ),
               ),
-              _assistantMode
-                  ? AssistantPanel(
-                      onMovementChanged: _setMovement,
-                      onBack: () => setState(() => _assistantMode = false),
-                      onClose: _togglePanel,
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                          Row(children: [
-                            const CustomPaint(
-                                size: Size(34, 34), painter: NemoBotPainter()),
-                            const SizedBox(width: 10),
-                            const Expanded(
-                                child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                  Text('NEMO',
-                                      style: TextStyle(
-                                          fontSize: 11,
-                                          letterSpacing: 2,
-                                          fontWeight: FontWeight.bold)),
-                                  Text('رفيقك الصغير على سطح المكتب',
-                                      style: TextStyle(
-                                          fontSize: 10, color: muted)),
-                                ])),
-                            IconButton(
-                                tooltip: 'المساعد الصوتي',
-                                onPressed: () => setState(
-                                    () => _assistantMode = !_assistantMode),
-                                icon: const Icon(
-                                    Icons.record_voice_over_rounded,
-                                    size: 19)),
-                            IconButton(
-                                tooltip: 'إغلاق',
-                                onPressed: _togglePanel,
-                                icon: const Icon(Icons.close, size: 19)),
-                          ]),
-                          const SizedBox(height: 10),
-                          const Text('أهلًا، أنا Nemo 🐠',
-                              textDirection: TextDirection.rtl,
-                              style: TextStyle(
-                                  fontSize: 17, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 5),
-                          const Text('رفيقك الصغير، جاهز يساعدك بهدوء.',
-                              textDirection: TextDirection.rtl,
-                              style: TextStyle(fontSize: 11, color: muted)),
-                          const SizedBox(height: 14),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: .055),
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Row(
-                              textDirection: TextDirection.rtl,
-                              children: [
-                                const Icon(Icons.schedule_rounded,
-                                    color: accent),
-                                const SizedBox(width: 9),
-                                Text(
-                                  '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}',
-                                  style: const TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700),
-                                ),
-                                const SizedBox(width: 12),
-                                const Expanded(
-                                  child: Text('الجهاز يعمل بشكل طبيعي',
-                                      textDirection: TextDirection.rtl,
-                                      style: TextStyle(
-                                          fontSize: 11, color: muted)),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 9),
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: _focusMode
-                                  ? const Color(0x332D8055)
-                                  : Colors.white.withValues(alpha: .04),
-                              borderRadius: BorderRadius.circular(14),
-                              border: Border.all(
-                                  color: _focusMode
-                                      ? const Color(0x8878D6A3)
-                                      : Colors.white12),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                Text(
-                                  _focusMode
-                                      ? 'وضع التركيز شغال — Nemo مش هينفذ أوامر أثناء الجلسة.'
-                                      : 'وضع تركيز للمذاكرة',
-                                  textDirection: TextDirection.rtl,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 12),
-                                ),
-                                const SizedBox(height: 3),
-                                const Text(
-                                  'لا يقفل البرامج الأخرى أو يوقف إشعارات ويندوز.',
-                                  textDirection: TextDirection.rtl,
-                                  style: TextStyle(fontSize: 10, color: muted),
-                                ),
-                                const SizedBox(height: 7),
-                                Wrap(
-                                  alignment: WrapAlignment.end,
-                                  spacing: 6,
+            ),
+            Positioned(
+              bottom: -240,
+              left: -110,
+              child: IgnorePointer(
+                child: Container(
+                  width: 620,
+                  height: 620,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [Color(0x223D9AB0), Color(0x003D9AB0)],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: 980,
+                    maxHeight: 820,
+                  ),
+                  child: Container(
+                    width: double.infinity,
+                    height: double.infinity,
+                    margin: const EdgeInsets.all(26),
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: const Color(0xC914282E),
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(color: const Color(0x555DD0D0)),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color(0x3326BFC7),
+                          blurRadius: 56,
+                          spreadRadius: 2,
+                        ),
+                        BoxShadow(
+                          color: Colors.black38,
+                          blurRadius: 32,
+                          offset: Offset(0, 18),
+                        ),
+                      ],
+                    ),
+                    child: _assistantView(),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+
+  Widget _servicePanel() {
+    if (_assistantMode && _assistantFullscreen) return _fullscreenAssistant();
+    return Container(
+      margin: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xF2252525), Color(0xF2141414), Color(0xF2090909)],
+        ),
+        borderRadius: BorderRadius.circular(25),
+        border: Border.all(color: const Color(0x557F96B8)),
+        boxShadow: const [
+          BoxShadow(color: Colors.black54, blurRadius: 24, spreadRadius: 2)
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(18),
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            Positioned(
+              top: -74,
+              right: -64,
+              child: IgnorePointer(
+                child: Container(
+                  width: 190,
+                  height: 190,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [Color(0x665B5B5B), Color(0x00333333)],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            _assistantMode
+                ? _assistantView()
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                        Row(children: [
+                          const CustomPaint(
+                              size: Size(34, 34), painter: NemoBotPainter()),
+                          const SizedBox(width: 10),
+                          const Expanded(
+                              child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    for (final minutes in [15, 25, 50])
-                                      OutlinedButton(
-                                        onPressed: _focusMode
-                                            ? null
-                                            : () => _startFocus(minutes),
-                                        child: Text('$minutes د'),
-                                      ),
-                                    TextButton.icon(
-                                      onPressed: _pickFocusApp,
-                                      icon: const Icon(Icons.apps_rounded,
-                                          size: 16),
-                                      label: const Text('اختار برنامج'),
-                                    ),
-                                    if (_focusMode)
-                                      TextButton(
-                                        onPressed: () {
-                                          _focusTimer?.cancel();
-                                          setState(() => _focusMode = false);
-                                        },
-                                        child: const Text('إنهاء'),
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 10),
-                          Row(children: [
-                            const Icon(Icons.menu_book_rounded,
-                                color: accent, size: 17),
-                            const SizedBox(width: 7),
-                            const Expanded(
-                                child: Text('القرآن الكريم',
+                                Text('NEMO',
                                     style: TextStyle(
-                                        fontSize: 13,
-                                        fontWeight: FontWeight.w600))),
-                            if (_loading)
-                              const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                      strokeWidth: 1.5)),
-                          ]),
-                          const SizedBox(height: 7),
-                          DropdownButtonFormField<int>(
-                            initialValue: _surah,
-                            dropdownColor: const Color(0xFF172238),
-                            decoration: InputDecoration(
-                              filled: true,
-                              fillColor: Colors.white.withValues(alpha: .055),
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 3),
-                              border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide.none),
-                            ),
-                            items: List.generate(
-                                114,
-                                (i) => DropdownMenuItem(
-                                    value: i + 1,
-                                    child: Text(
-                                        _surahNames.length > i
-                                            ? _surahNames[i]
-                                            : 'سورة رقم ${i + 1}',
-                                        style: const TextStyle(fontSize: 12)))),
-                            onChanged: (v) {
-                              if (v != null) unawaited(_changeSurah(v));
-                            },
+                                        fontSize: 11,
+                                        letterSpacing: 2,
+                                        fontWeight: FontWeight.bold)),
+                                Text('رفيقك الصغير على سطح المكتب',
+                                    style:
+                                        TextStyle(fontSize: 10, color: muted)),
+                              ])),
+                          IconButton(
+                              tooltip: 'المساعد الصوتي',
+                              onPressed: () => setState(
+                                  () => _assistantMode = !_assistantMode),
+                              icon: const Icon(Icons.record_voice_over_rounded,
+                                  size: 19)),
+                          IconButton(
+                              tooltip: 'إغلاق',
+                              onPressed: _togglePanel,
+                              icon: const Icon(Icons.close, size: 19)),
+                        ]),
+                        const SizedBox(height: 10),
+                        const Text('أهلًا، أنا Nemo 🐠',
+                            textDirection: TextDirection.rtl,
+                            style: TextStyle(
+                                fontSize: 17, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 5),
+                        const Text('رفيقك الصغير، جاهز يساعدك بهدوء.',
+                            textDirection: TextDirection.rtl,
+                            style: TextStyle(fontSize: 11, color: muted)),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: .055),
+                            borderRadius: BorderRadius.circular(14),
                           ),
-                          if (_surahNamesFailed)
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton.icon(
-                                onPressed: _loadSurahNames,
-                                icon:
-                                    const Icon(Icons.refresh_rounded, size: 14),
-                                label: const Text('إعادة تحميل أسماء السور',
-                                    style: TextStyle(fontSize: 10)),
+                          child: Row(
+                            textDirection: TextDirection.rtl,
+                            children: [
+                              const Icon(Icons.schedule_rounded, color: accent),
+                              const SizedBox(width: 9),
+                              Text(
+                                '${_now.hour.toString().padLeft(2, '0')}:${_now.minute.toString().padLeft(2, '0')}',
+                                style: const TextStyle(
+                                    fontSize: 20, fontWeight: FontWeight.w700),
                               ),
+                              const SizedBox(width: 12),
+                              const Expanded(
+                                child: Text('الجهاز يعمل بشكل طبيعي',
+                                    textDirection: TextDirection.rtl,
+                                    style:
+                                        TextStyle(fontSize: 11, color: muted)),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 9),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: _focusMode
+                                ? const Color(0x332D8055)
+                                : Colors.white.withValues(alpha: .04),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                                color: _focusMode
+                                    ? const Color(0x8878D6A3)
+                                    : Colors.white12),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                _focusMode
+                                    ? 'وضع التركيز شغال — Nemo مش هينفذ أوامر أثناء الجلسة.'
+                                    : 'وضع تركيز للمذاكرة',
+                                textDirection: TextDirection.rtl,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 12),
+                              ),
+                              const SizedBox(height: 3),
+                              const Text(
+                                'لا يقفل البرامج الأخرى أو يوقف إشعارات ويندوز.',
+                                textDirection: TextDirection.rtl,
+                                style: TextStyle(fontSize: 10, color: muted),
+                              ),
+                              const SizedBox(height: 7),
+                              Wrap(
+                                alignment: WrapAlignment.end,
+                                spacing: 6,
+                                children: [
+                                  for (final minutes in [15, 25, 50])
+                                    OutlinedButton(
+                                      onPressed: _focusMode
+                                          ? null
+                                          : () => _startFocus(minutes),
+                                      child: Text('$minutes د'),
+                                    ),
+                                  TextButton.icon(
+                                    onPressed: _pickFocusApp,
+                                    icon: const Icon(Icons.apps_rounded,
+                                        size: 16),
+                                    label: const Text('اختار برنامج'),
+                                  ),
+                                  if (_focusMode)
+                                    TextButton(
+                                      onPressed: () {
+                                        _focusTimer?.cancel();
+                                        setState(() => _focusMode = false);
+                                      },
+                                      child: const Text('إنهاء'),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Row(children: [
+                          const Icon(Icons.menu_book_rounded,
+                              color: accent, size: 17),
+                          const SizedBox(width: 7),
+                          const Expanded(
+                              child: Text('القرآن الكريم',
+                                  style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600))),
+                          if (_loading)
+                            const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 1.5)),
+                        ]),
+                        const SizedBox(height: 7),
+                        DropdownButtonFormField<int>(
+                          initialValue: _surah,
+                          dropdownColor: const Color(0xFF172238),
+                          decoration: InputDecoration(
+                            filled: true,
+                            fillColor: Colors.white.withValues(alpha: .055),
+                            contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 3),
+                            border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                                borderSide: BorderSide.none),
+                          ),
+                          items: List.generate(
+                              114,
+                              (i) => DropdownMenuItem(
+                                  value: i + 1,
+                                  child: Text(
+                                      _surahNames.length > i
+                                          ? _surahNames[i]
+                                          : 'سورة رقم ${i + 1}',
+                                      style: const TextStyle(fontSize: 12)))),
+                          onChanged: (v) {
+                            if (v != null) unawaited(_changeSurah(v));
+                          },
+                        ),
+                        if (_surahNamesFailed)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton.icon(
+                              onPressed: _loadSurahNames,
+                              icon: const Icon(Icons.refresh_rounded, size: 14),
+                              label: const Text('إعادة تحميل أسماء السور',
+                                  style: TextStyle(fontSize: 10)),
                             ),
-                          const SizedBox(height: 9),
-                          Expanded(
-                              child: Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: .045),
-                                borderRadius: BorderRadius.circular(14)),
-                            child: _error != null
-                                ? Center(
-                                    child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(_error!,
+                          ),
+                        const SizedBox(height: 9),
+                        Expanded(
+                            child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: .045),
+                              borderRadius: BorderRadius.circular(14)),
+                          child: _error != null
+                              ? Center(
+                                  child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(_error!,
+                                        textDirection: TextDirection.rtl,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                            color: muted, fontSize: 11)),
+                                    const SizedBox(height: 8),
+                                    TextButton.icon(
+                                      onPressed: _loading
+                                          ? null
+                                          : () => unawaited(_loadSurah(_surah)),
+                                      icon: const Icon(Icons.refresh_rounded,
+                                          size: 15),
+                                      label: const Text('حاول مرة أخرى'),
+                                    ),
+                                  ],
+                                ))
+                              : _verses.isEmpty
+                                  ? const Center(
+                                      child: Text('جاري تحميل السورة...',
+                                          style: TextStyle(
+                                              color: muted, fontSize: 11)))
+                                  : SingleChildScrollView(
+                                      child: Text(_verses.join(' ۞ '),
                                           textDirection: TextDirection.rtl,
                                           textAlign: TextAlign.center,
                                           style: const TextStyle(
-                                              color: muted, fontSize: 11)),
-                                      const SizedBox(height: 8),
-                                      TextButton.icon(
-                                        onPressed: _loading
-                                            ? null
-                                            : () =>
-                                                unawaited(_loadSurah(_surah)),
-                                        icon: const Icon(Icons.refresh_rounded,
-                                            size: 15),
-                                        label: const Text('حاول مرة أخرى'),
-                                      ),
-                                    ],
-                                  ))
-                                : _verses.isEmpty
-                                    ? const Center(
-                                        child: Text('جاري تحميل السورة...',
-                                            style: TextStyle(
-                                                color: muted, fontSize: 11)))
-                                    : SingleChildScrollView(
-                                        child: Text(_verses.join(' ۞ '),
-                                            textDirection: TextDirection.rtl,
-                                            textAlign: TextAlign.center,
-                                            style: const TextStyle(
-                                                fontFamily: 'Georgia',
-                                                fontSize: 15,
-                                                height: 2,
-                                                color: silver))),
+                                              fontFamily: 'Georgia',
+                                              fontSize: 15,
+                                              height: 2,
+                                              color: silver))),
+                        )),
+                        const SizedBox(height: 10),
+                        Row(children: [
+                          Expanded(
+                              child: FilledButton.icon(
+                            onPressed: _toggleAudio,
+                            icon: Icon(_playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded),
+                            label:
+                                Text(_playing ? 'إيقاف مؤقت' : 'تشغيل التلاوة'),
                           )),
-                          const SizedBox(height: 10),
-                          Row(children: [
-                            Expanded(
-                                child: FilledButton.icon(
-                              onPressed: _toggleAudio,
-                              icon: Icon(_playing
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded),
-                              label: Text(
-                                  _playing ? 'إيقاف مؤقت' : 'تشغيل التلاوة'),
-                            )),
-                            const SizedBox(width: 8),
-                            IconButton.filledTonal(
-                                onPressed: () async {
-                                  await _player.stop();
-                                  if (mounted)
-                                    setState(() {
-                                      _playing = false;
-                                      _audioPaused = false;
-                                    });
-                                },
-                                icon: const Icon(Icons.stop_rounded)),
-                          ]),
-                          const SizedBox(height: 3),
-                          const Text('Nemo ظاهر في شريط صغير أعلى الشاشة.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 9, color: muted)),
-                          const Text(
-                              'اسحبه لمكان مريح، أو اضغط عليه لفتح اللوحة.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 9, color: muted)),
+                          const SizedBox(width: 8),
+                          IconButton.filledTonal(
+                              onPressed: () async {
+                                await _player.stop();
+                                if (mounted) {
+                                  setState(() {
+                                    _playing = false;
+                                    _audioPaused = false;
+                                  });
+                                }
+                              },
+                              icon: const Icon(Icons.stop_rounded)),
                         ]),
-            ],
-          ),
+                        const SizedBox(height: 3),
+                        const Text('Nemo ظاهر في شريط صغير أعلى الشاشة.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 9, color: muted)),
+                        const Text(
+                            'اسحبه لمكان مريح، أو اضغط عليه لفتح اللوحة.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 9, color: muted)),
+                      ]),
+          ],
         ),
-      );
+      ),
+    );
+  }
 }
 

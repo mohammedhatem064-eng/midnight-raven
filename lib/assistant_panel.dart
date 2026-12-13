@@ -55,13 +55,15 @@ RavenMovementCommand? parseRavenMovementCommand(String input) {
 class AssistantPanel extends StatefulWidget {
   const AssistantPanel({
     super.key,
-    required this.onBack,
     required this.onClose,
     required this.onMovementChanged,
+    required this.onToggleFullscreen,
+    required this.isFullscreen,
   });
-  final VoidCallback onBack;
   final VoidCallback onClose;
   final ValueChanged<bool> onMovementChanged;
+  final VoidCallback onToggleFullscreen;
+  final bool isFullscreen;
 
   @override
   State<AssistantPanel> createState() => _AssistantPanelState();
@@ -73,14 +75,24 @@ class _AssistantPanelState extends State<AssistantPanel> {
   final _input = TextEditingController();
   bool _listening = false;
   bool _busy = false;
+  bool _autoListen = true;
   int _replyCursor = 0;
   String? _lastOpenedApp;
-  String _reply = 'أهلًا بيك! أنا Nemo. اكتبلي أو اضغط الميكروفون واتكلم.';
+  String _reply = 'أنا سامعك، قولّي عايزني أشغّلك إيه؟';
 
   @override
   void initState() {
     super.initState();
-    _setupVoice();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startConversation();
+    });
+  }
+
+  Future<void> _startConversation() async {
+    await _setupVoice();
+    if (!mounted) return;
+    await _speak(_reply);
+    if (mounted) await _listen();
   }
 
   Future<void> _setupVoice() async {
@@ -88,6 +100,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
       await _tts.setLanguage('ar-EG');
       await _tts.setSpeechRate(0.48);
       await _tts.setVolume(1.0);
+      await _tts.awaitSpeakCompletion(true);
     } catch (_) {}
   }
 
@@ -171,6 +184,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
   Future<void> _handle(String raw) async {
     final message = _normalizeArabic(raw);
     if (message.isEmpty || _busy) return;
+    if (_listening) {
+      await _speech.stop();
+    }
     setState(() => _busy = true);
     String answer;
     try {
@@ -265,6 +281,45 @@ class _AssistantPanelState extends State<AssistantPanel> {
         answer = search.isEmpty
             ? 'فتحت يوتيوب في المتصفح.'
             : 'دورتلك على يوتيوب عن: $search.';
+      } else if (_containsAny(message, const [
+            'جيميل',
+            'gmail',
+            'ايميل',
+            'ايميلات',
+            'البريد الالكتروني',
+          ]) &&
+          _containsAny(message, const ['افتح', 'هات', 'وريني', 'شغل'])) {
+        final opened = await launchUrl(Uri.parse('https://mail.google.com'),
+            mode: LaunchMode.externalApplication);
+        if (!opened) throw Exception('Could not open Gmail');
+        answer = 'فتحت Gmail في المتصفح. حسابك مش مربوط بـ Nemo.';
+      } else if (_containsAny(message, const ['جوجل درايف', 'google drive', 'درايف']) &&
+          _containsAny(message, const ['افتح', 'هات', 'وريني', 'شغل'])) {
+        final opened = await launchUrl(Uri.parse('https://drive.google.com'),
+            mode: LaunchMode.externalApplication);
+        if (!opened) throw Exception('Could not open Google Drive');
+        answer = 'فتحت Google Drive في المتصفح. Nemo مش بيقرأ ملفاتك.';
+      } else if (_containsAny(message,
+              const ['تقويم جوجل', 'جوجل كالندر', 'google calendar']) &&
+          _containsAny(message, const ['افتح', 'هات', 'وريني', 'شغل'])) {
+        final opened = await launchUrl(Uri.parse('https://calendar.google.com'),
+            mode: LaunchMode.externalApplication);
+        if (!opened) throw Exception('Could not open Google Calendar');
+        answer = 'فتحت تقويم Google في المتصفح. الحساب مش مربوط بالتطبيق.';
+      } else if (_containsAny(
+              message, const ['خرائط جوجل', 'جوجل مابس', 'google maps']) &&
+          _containsAny(message, const ['افتح', 'دور', 'ابحث', 'هات', 'شغل'])) {
+        final query = _searchTerms(raw);
+        final uri = query.isEmpty
+            ? Uri.parse('https://maps.google.com')
+            : Uri.https('www.google.com', '/maps/search/',
+                {'api': '1', 'query': query});
+        final opened =
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+        if (!opened) throw Exception('Could not open Google Maps');
+        answer = query.isEmpty
+            ? 'فتحت خرائط Google في المتصفح.'
+            : 'دورتلك على $query في خرائط Google.';
       } else if (_containsAny(message, const ['افتح', 'هات', 'وريني']) &&
           _containsAny(message, const ['فيسبوك', 'facebook'])) {
         final opened = await launchUrl(Uri.parse('https://www.facebook.com'),
@@ -389,46 +444,39 @@ class _AssistantPanelState extends State<AssistantPanel> {
       } else if (_containsAny(
           message, const ['تقدر تعمل ايه', 'بتعرف تعمل ايه', 'ساعدني'])) {
         answer =
-            'أقدر أفتح المفكرة والحاسبة ومستكشف الملفات والرسام ومدير المهام وWord وExcel وPowerPoint وVS Code، وأبحثلك على YouTube أو Spotify، وكمان أقولك الوقت والتاريخ. جرّب تقول: «افتحلي الحاسبة».';
-      } else if (_containsAny(
-          message, const ['شكرا', 'تسلم', 'حبيبي', 'كتر خيرك'])) {
+            'أقدر أفتح المفكرة والحاسبة ومستكشف الملفات والرسام ومدير المهام وWord وExcel وPowerPoint وVS Code، وأفتح YouTube وSpotify وGmail وGoogle Drive والتقويم والخرائط في المتصفح. الحسابات مش مربوطة بـ Nemo. جرّب تقول: «افتحلي Gmail» أو «دورلي على فيديو طبخ في YouTube».';
+      } else if (_containsAny(message, const ['شكرا', 'تسلم', 'حبيبي', 'كتر خيرك'])) {
         answer = _pick([
           'العفو يا كبير، تحت أمرك.',
           'حبيبي! أنا موجود.',
           'ولا يهمك، أي خدمة.'
         ]);
-      } else if (_containsAny(
-          message, const ['نكتة', 'ضحكني', 'قول حاجه تضحك'])) {
+      } else if (_containsAny(message, const ['نكتة', 'ضحكني', 'قول حاجه تضحك'])) {
         answer = _pick([
           'مرة كمبيوتر بردان، قفل الويندوز عشان يدفى.',
           'واحد بيذاكر قدام المراية، قال لنفسه: إنت مستواك بيعكس نفسه.',
           'مرة واحد اشترى سرير دورين، نام تحت عشان ما يحبش يطلع على الناس.',
           'مرة ملف راح للدكتور، قاله: عندي ضغط. قاله: طب فك الضغط الأول.',
         ]);
-      } else if (_containsAny(
-          message, const ['انت جامد', 'عاش', 'برافو', 'شطور', 'شطوره'])) {
+      } else if (_containsAny(message, const ['انت جامد', 'عاش', 'برافو', 'شطور', 'شطوره'])) {
         answer = _pick([
           'حبيبي، ده من ذوقك! أعملك إيه كمان؟',
           'تسلم يا صاحبي، لسه عندي حركات تانية.',
           'عاش كلامك! قولّي نكمل في إيه.',
         ]);
-      } else if (_containsAny(
-          message, const ['مش فاهم', 'مش فاهمه', 'بذاكر', 'مذاكره'])) {
+      } else if (_containsAny(message, const ['مش فاهم', 'مش فاهمه', 'بذاكر', 'مذاكره'])) {
         answer = _pick([
           'ولا يهمك، ابعتلي اسم المادة أو اكتب الجزء اللي واقف معاك، وأنا أساعدك ترتبه وأشرحه ببساطة.',
           'تمام، نمسكها حتة حتة. ابعتلي السؤال أو عنوان الدرس ونبدأ من الأساس.',
           'خد وقتك. ابعت الجزء الصعب، وأنا أساعدك تطلع منه الفكرة الرئيسية الأول.',
         ]);
-      } else if (_containsAny(
-          message, const ['زهقان', 'مخنوق', 'متضايق', 'تعبان'])) {
+      } else if (_containsAny(message, const ['زهقان', 'مخنوق', 'متضايق', 'تعبان'])) {
         answer = _pick([
           'مالك بس؟ خد نفس وقلّي تحب أساعدك في حاجة ولا نتكلم شوية؟',
           'أنا معاك. تحب أفتحلك حاجة تغيّر جو ولا تحكيلي اللي مضايقك؟',
           'يوم تقيل؟ نقدر ناخدها واحدة واحدة. محتاج مني إيه دلوقتي؟',
         ]);
-      } else if (_containsAny(message,
-              const ['افتحه تاني', 'افتحها تاني', 'عيد فتحه', 'عيد فتحها']) &&
-          _lastOpenedApp != null) {
+      } else if (_containsAny(message, const ['افتحه تاني', 'افتحها تاني', 'عيد فتحه', 'عيد فتحها']) && _lastOpenedApp != null) {
         final app = _matchDesktopApp(_lastOpenedApp!.toLowerCase());
         if (app == null) {
           answer = 'مش فاكر أمر فتح صالح للتطبيق ده. قولّي اسمه تاني.';
@@ -452,6 +500,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
       _busy = false;
     });
     await _speak(answer);
+    if (_autoListen && mounted) {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+      if (mounted) await _listen();
+    }
   }
 
   String _pick(List<String> options) {
@@ -510,15 +562,32 @@ class _AssistantPanelState extends State<AssistantPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(children: [
-            const Icon(Icons.record_voice_over_rounded,
-                color: _accent, size: 18),
+            Icon(
+              _listening
+                  ? Icons.graphic_eq_rounded
+                  : Icons.record_voice_over_rounded,
+              color: _listening ? const Color(0xFF66E4D5) : _accent,
+              size: 20,
+            ),
             const SizedBox(width: 7),
             const Expanded(
-              child: Text('المساعد الصوتي',
+              child: Text('محادثة مع Nemo',
                   style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
             ),
             IconButton(
-              tooltip: 'إغلاق لوحة Nemo',
+              tooltip:
+                  widget.isFullscreen ? 'استعادة حجم النافذة' : 'ملء الشاشة',
+              visualDensity: VisualDensity.compact,
+              onPressed: widget.onToggleFullscreen,
+              icon: Icon(
+                widget.isFullscreen
+                    ? Icons.fullscreen_exit_rounded
+                    : Icons.fullscreen_rounded,
+                size: 19,
+              ),
+            ),
+            IconButton(
+              tooltip: 'الرجوع للشريط الصغير',
               visualDensity: VisualDensity.compact,
               onPressed: widget.onClose,
               icon: const Icon(Icons.close, size: 18),
@@ -540,8 +609,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
             ),
           ),
           const SizedBox(height: 9),
-          const Text(
-              'جرّب: افتحلي الحاسبة • شغّل أغاني فيروز على Spotify • كام الساعة؟ • دورلي على فيديو طبخ في YouTube',
+          Text(
+              _listening
+                  ? 'أنا سامعك دلوقتي — قولّي عايزني أعمل إيه.'
+                  : 'قولّي طلبك أو اكتبه هنا. المحادثة محلية على جهازك.',
               textDirection: TextDirection.rtl,
               style: TextStyle(fontSize: 10, color: _muted, height: 1.7)),
           const SizedBox(height: 8),
@@ -577,10 +648,14 @@ class _AssistantPanelState extends State<AssistantPanel> {
                   ? null
                   : _listening
                       ? () async {
+                          _autoListen = false;
                           await _speech.stop();
                           if (mounted) setState(() => _listening = false);
                         }
-                      : _listen,
+                      : () {
+                          _autoListen = true;
+                          _listen();
+                        },
               icon: Icon(_listening ? Icons.mic : Icons.mic_none_rounded),
             ),
             IconButton.filledTonal(
@@ -590,13 +665,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
             ),
           ]),
           const SizedBox(height: 7),
-          TextButton.icon(
-            onPressed: widget.onBack,
-            icon: const Icon(Icons.arrow_back, size: 15),
-            label: const Text('الرجوع للقرآن'),
-          ),
           const Text(
-              'يفتح الخدمات في متصفحك؛ ربط الحساب والتحكم المباشر غير مفعّلين حاليًا.',
+              'الخدمات بتفتح في المتصفح؛ Nemo لا يربط حساباتك ولا يقرأ بياناتها.',
               textDirection: TextDirection.rtl,
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 9, color: _muted)),
