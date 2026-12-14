@@ -1,11 +1,17 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:http/http.dart' as http;
 import 'package:speech_to_text/speech_to_text.dart' as stt;
 import 'package:url_launcher/url_launcher.dart';
 
 const _muted = Color(0xFF9AA8BD);
 const _accent = Color(0xFF9EB4D2);
+const _localModelName = 'qwen3.5:4b';
+final _ollamaTagsUri = Uri.parse('http://127.0.0.1:11434/api/tags');
+final _ollamaChatUri = Uri.parse('http://127.0.0.1:11434/api/chat');
 
 String _normalizeArabic(String value) => value
     .toLowerCase()
@@ -77,13 +83,95 @@ class _AssistantPanelState extends State<AssistantPanel> {
   int _replyCursor = 0;
   String? _lastOpenedApp;
   String _reply = 'أنا سامعك، قولّي عايزني أشغّلك إيه؟';
+  bool _localAiReady = false;
+  String _localAiStatus = 'الذكاء المحلي مش متصل؛ الردود الأساسية متاحة.';
+  final List<Map<String, String>> _localChat = [];
 
   @override
   void initState() {
     super.initState();
+    unawaited(_refreshLocalAiStatus());
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startConversation();
     });
+  }
+
+  Future<void> _refreshLocalAiStatus() async {
+    if (!Platform.isWindows) return;
+    try {
+      final response =
+          await http.get(_ollamaTagsUri).timeout(const Duration(seconds: 2));
+      if (response.statusCode != 200) throw const FormatException();
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final models = (data['models'] as List<dynamic>? ?? const [])
+          .whereType<Map<String, dynamic>>()
+          .map((model) => model['name']?.toString() ?? '')
+          .toSet();
+      final ready = models.contains(_localModelName);
+      if (!mounted) return;
+      setState(() {
+        _localAiReady = ready;
+        _localAiStatus = ready
+            ? 'ذكاء محلي جاهز • المحادثة بتفضل على الجهاز.'
+            : 'Ollama متصل؛ حمّل النموذج $_localModelName لتفعيل المحادثة الذكية.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _localAiReady = false;
+        _localAiStatus = 'الذكاء المحلي مش متصل؛ الردود الأساسية متاحة.';
+      });
+    }
+  }
+
+  Future<String?> _askLocalModel(String prompt) async {
+    try {
+      final messages = <Map<String, String>>[
+        {
+          'role': 'system',
+          'content':
+              'أنت Nemo، مساعد محلي لطيف. رد بالمصري وبوضوح، وافهم سياق آخر الرسائل. لا تدّعي إنك فتحت برنامج أو نفذت فعلًا؛ أوامر البرامج تُنفذ فقط بواسطة التطبيق. لو مش متأكد اسأل سؤالًا قصيرًا. لا تخترع معلومات حديثة أو بيانات شخصية.',
+        },
+        ..._localChat,
+        {'role': 'user', 'content': prompt},
+      ];
+      final response = await http
+          .post(
+            _ollamaChatUri,
+            headers: const {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'model': _localModelName,
+              'messages': messages,
+              'stream': false,
+              'keep_alive': '5m',
+              'options': {'num_ctx': 4096, 'temperature': 0.7},
+            }),
+          )
+          .timeout(const Duration(minutes: 3));
+      if (response.statusCode != 200) {
+        await _refreshLocalAiStatus();
+        return null;
+      }
+      final payload = jsonDecode(response.body) as Map<String, dynamic>;
+      final message = payload['message'] as Map<String, dynamic>?;
+      final answer = message?['content']?.toString().trim();
+      if (answer == null || answer.isEmpty) return null;
+      _localChat
+        ..add({'role': 'user', 'content': prompt})
+        ..add({'role': 'assistant', 'content': answer});
+      if (_localChat.length > 10) {
+        _localChat.removeRange(0, _localChat.length - 10);
+      }
+      return answer;
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _localAiReady = false;
+          _localAiStatus = 'Ollama مش بيرد؛ اتأكد إنه شغال.';
+        });
+      }
+      return null;
+    }
   }
 
   Future<void> _startConversation() async {
@@ -95,6 +183,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
 
   Future<void> _setupVoice() async {
     // flutter_tts has caused a native access violation on this Windows build.
+    // Keep its Windows plugin path disabled until it can be replaced safely.
     if (Platform.isWindows) return;
     try {
       await _tts.setLanguage('ar-EG');
@@ -356,6 +445,9 @@ class _AssistantPanelState extends State<AssistantPanel> {
         final now = DateTime.now();
         answer =
             'النهارده ${_weekdaysEgyptian[now.weekday - 1]}، ${now.day}/${now.month}/${now.year}.';
+      } else if (_localAiReady) {
+        answer = await _askLocalModel(raw) ??
+            'مش قادر أوصل للنموذج المحلي دلوقتي. اتأكد إن Ollama شغال وحاول تاني.';
       } else if (_containsAny(message,
           const ['ازيك', 'عامل ايه', 'عامله ايه', 'اخبارك', 'السلام عليكم'])) {
         answer = _pick([
@@ -607,9 +699,21 @@ class _AssistantPanelState extends State<AssistantPanel> {
           Text(
               _listening
                   ? 'أنا سامعك دلوقتي — قولّي عايزني أعمل إيه.'
-                  : 'قولّي طلبك أو اكتبه هنا. المحادثة محلية على جهازك.',
+                  : !Platform.isWindows
+                      ? 'قولّي طلبك أو اكتبه هنا.'
+                      : _localAiStatus,
               textDirection: TextDirection.rtl,
               style: TextStyle(fontSize: 10, color: _muted, height: 1.7)),
+          if (Platform.isWindows && !_localAiReady)
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                onPressed: _busy ? null : _refreshLocalAiStatus,
+                icon: const Icon(Icons.refresh_rounded, size: 14),
+                label: const Text('فحص الذكاء المحلي',
+                    style: TextStyle(fontSize: 10)),
+              ),
+            ),
           const SizedBox(height: 8),
           TextField(
             controller: _input,
@@ -654,8 +758,10 @@ class _AssistantPanelState extends State<AssistantPanel> {
               icon: Icon(_listening ? Icons.mic : Icons.mic_none_rounded),
             ),
             IconButton.filledTonal(
-              tooltip: Platform.isWindows ? 'الرد مكتوب على الشاشة' : 'اقرأ الرد',
-              onPressed: _busy || Platform.isWindows ? null : () => _speak(_reply),
+              tooltip:
+                  Platform.isWindows ? 'الرد مكتوب على الشاشة' : 'اقرأ الرد',
+              onPressed:
+                  _busy || Platform.isWindows ? null : () => _speak(_reply),
               icon: const Icon(Icons.volume_up_rounded),
             ),
           ]),

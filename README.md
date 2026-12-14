@@ -21,6 +21,12 @@ Midnight Raven is a small black-and-white Windows desktop companion. The raven s
 - Voice recognition and speech synthesis are initialized only when the voice companion panel is opened. Microphone and speech services are not kept active in the background.
 - The app does not run a background indexing service, local database server, or arbitrary command executor.
 
+## Optional local AI chat
+
+- When Ollama is running on the same PC with `qwen3.5:4b` installed, Nemo uses its local chat API for open-ended Egyptian Arabic conversation. Install Ollama separately, then run `ollama pull qwen3.5:4b` once.
+- The app sends prompts to `127.0.0.1` only. Chat context stays in memory for the current Nemo session; it is not uploaded, persisted, or used to execute model-generated computer commands.
+- The local model improves open-ended replies but is not equivalent to ChatGPT Pro. Its speed and answer quality depend on the PC. If Ollama is unavailable, Nemo keeps its built-in replies and desktop commands.
+
 ## Windows build
 
 The `Cross-platform build` workflow builds Windows and Android artifacts when relevant files are pushed to `codex/android-companion`. The separate `Windows build` workflow runs on `main` and version tags.
