@@ -57,9 +57,11 @@ class AssistantPanel extends StatefulWidget {
     super.key,
     required this.onClose,
     required this.onMovementChanged,
+    required this.focusMode,
   });
   final VoidCallback onClose;
   final ValueChanged<bool> onMovementChanged;
+  final bool focusMode;
 
   @override
   State<AssistantPanel> createState() => _AssistantPanelState();
@@ -182,6 +184,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
   Future<void> _handle(String raw) async {
     final message = _normalizeArabic(raw);
     if (message.isEmpty || _busy) return;
+    if (widget.focusMode) {
+      setState(() {
+        _reply = 'وضع التركيز شغال؛ هسيبك تذاكر لحد ما الجلسة تخلص.';
+        _input.clear();
+      });
+      return;
+    }
     if (_listening) {
       await _speech.stop();
     }

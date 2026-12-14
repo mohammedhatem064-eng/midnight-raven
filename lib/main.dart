@@ -144,7 +144,12 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   bool _playing = false;
   bool _audioPaused = false;
   bool _focusMode = false;
-  Timer? _focusTimer;
+  bool _focusPaused = false;
+  bool _focusIsBreak = false;
+  bool _focusCompleted = false;
+  DateTime? _focusDeadline;
+  Duration _focusRemaining = Duration.zero;
+  Duration _focusTotal = Duration.zero;
   Timer? _clockTimer;
   DateTime _now = DateTime.now();
   int _surah = 1;
@@ -159,7 +164,21 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
     super.initState();
     _idle.repeat();
     _clockTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+      if (!mounted) return;
+      final now = DateTime.now();
+      setState(() {
+        _now = now;
+        if (_focusMode && !_focusPaused && _focusDeadline != null) {
+          _focusRemaining = _focusDeadline!.difference(now);
+          if (_focusRemaining <= Duration.zero) {
+            _focusRemaining = Duration.zero;
+            _focusMode = false;
+            _focusPaused = false;
+            _focusDeadline = null;
+            _focusCompleted = true;
+          }
+        }
+      });
     });
     _initializeRoaming();
     _complete = _player.onPlayerComplete.listen((_) {
@@ -514,14 +533,60 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   }
 
   void _startFocus(int minutes) {
-    _focusTimer?.cancel();
     setState(() {
       _focusMode = true;
+      _focusPaused = false;
+      _focusIsBreak = false;
+      _focusCompleted = false;
+      _focusRemaining = Duration(minutes: minutes);
+      _focusTotal = _focusRemaining;
+      _focusDeadline = DateTime.now().add(_focusRemaining);
       _assistantMode = false;
     });
-    _focusTimer = Timer(Duration(minutes: minutes), () {
-      if (mounted) setState(() => _focusMode = false);
+  }
+
+  void _startBreak() {
+    setState(() {
+      _focusMode = true;
+      _focusPaused = false;
+      _focusIsBreak = true;
+      _focusCompleted = false;
+      _focusRemaining = const Duration(minutes: 5);
+      _focusTotal = _focusRemaining;
+      _focusDeadline = DateTime.now().add(_focusRemaining);
+      _assistantMode = false;
     });
+  }
+
+  void _toggleFocusPause() {
+    if (!_focusMode) return;
+    setState(() {
+      if (_focusPaused) {
+        _focusPaused = false;
+        _focusDeadline = DateTime.now().add(_focusRemaining);
+      } else {
+        _focusRemaining =
+            _focusDeadline?.difference(DateTime.now()) ?? _focusRemaining;
+        _focusPaused = true;
+        _focusDeadline = null;
+      }
+    });
+  }
+
+  void _endFocus() {
+    setState(() {
+      _focusMode = false;
+      _focusPaused = false;
+      _focusDeadline = null;
+      _focusRemaining = Duration.zero;
+      _focusTotal = Duration.zero;
+      _focusCompleted = false;
+    });
+  }
+
+  String _formatFocusTime(Duration duration) {
+    final seconds = math.max(0, duration.inSeconds);
+    return '${(seconds ~/ 60).toString().padLeft(2, '0')}:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
   Future<void> _pickFocusApp() async {
@@ -537,7 +602,6 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   @override
   void dispose() {
     _clockTimer?.cancel();
-    _focusTimer?.cancel();
     _wanderTimer?.cancel();
     _complete?.cancel();
     _player.dispose();
@@ -693,6 +757,7 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
   Widget _assistantView() => AssistantPanel(
         onMovementChanged: _setMovement,
         onClose: _togglePanel,
+        focusMode: _focusMode,
       );
 
   Widget _servicePanel() {
@@ -819,18 +884,54 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                             children: [
                               Text(
                                 _focusMode
-                                    ? 'وضع التركيز شغال — Nemo مش هينفذ أوامر أثناء الجلسة.'
-                                    : 'وضع تركيز للمذاكرة',
+                                    ? (_focusIsBreak
+                                        ? 'استراحة قصيرة'
+                                        : 'وضع التركيز شغال')
+                                    : _focusCompleted
+                                        ? (_focusIsBreak
+                                            ? 'الاستراحة خلصت — جاهز لجلسة جديدة؟'
+                                            : 'الجلسة خلصت — برافو عليك!')
+                                        : 'وضع تركيز للمذاكرة',
                                 textDirection: TextDirection.rtl,
                                 style: const TextStyle(
                                     fontWeight: FontWeight.w600, fontSize: 12),
                               ),
                               const SizedBox(height: 3),
-                              const Text(
-                                'لا يقفل البرامج الأخرى أو يوقف إشعارات ويندوز.',
+                              Text(
+                                _focusMode
+                                    ? (_focusPaused
+                                        ? 'المؤقت متوقف مؤقتًا.'
+                                        : _focusIsBreak
+                                            ? 'خد وقتك وارجع لما المؤقت يخلص.'
+                                            : 'Nemo مش هينفذ أوامر لحد نهاية الجلسة.')
+                                    : 'يركز معاك من غير ما يقفل البرامج أو يوقف إشعارات ويندوز.',
                                 textDirection: TextDirection.rtl,
                                 style: TextStyle(fontSize: 10, color: muted),
                               ),
+                              if (_focusMode) ...[
+                                const SizedBox(height: 8),
+                                Text(
+                                  _formatFocusTime(_focusRemaining),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 27,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 2,
+                                  ),
+                                ),
+                                const SizedBox(height: 5),
+                                LinearProgressIndicator(
+                                  value: _focusTotal.inSeconds == 0
+                                      ? 0
+                                      : (_focusRemaining.inSeconds /
+                                              _focusTotal.inSeconds)
+                                          .clamp(0.0, 1.0),
+                                  minHeight: 3,
+                                  backgroundColor: Colors.white12,
+                                  color: const Color(0xFF78D6A3),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ],
                               const SizedBox(height: 7),
                               Wrap(
                                 alignment: WrapAlignment.end,
@@ -844,18 +945,33 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
                                       child: Text('$minutes د'),
                                     ),
                                   TextButton.icon(
-                                    onPressed: _pickFocusApp,
+                                    onPressed:
+                                        _focusMode ? null : _pickFocusApp,
                                     icon: const Icon(Icons.apps_rounded,
                                         size: 16),
                                     label: const Text('اختار برنامج'),
                                   ),
                                   if (_focusMode)
+                                    TextButton.icon(
+                                      onPressed: _toggleFocusPause,
+                                      icon: Icon(_focusPaused
+                                          ? Icons.play_arrow_rounded
+                                          : Icons.pause_rounded),
+                                      label: Text(_focusPaused
+                                          ? 'استكمال'
+                                          : 'إيقاف مؤقت'),
+                                    ),
+                                  if (_focusMode)
                                     TextButton(
-                                      onPressed: () {
-                                        _focusTimer?.cancel();
-                                        setState(() => _focusMode = false);
-                                      },
+                                      onPressed: _endFocus,
                                       child: const Text('إنهاء'),
+                                    ),
+                                  if (_focusCompleted && !_focusIsBreak)
+                                    TextButton.icon(
+                                      onPressed: _startBreak,
+                                      icon: const Icon(Icons.coffee_rounded,
+                                          size: 16),
+                                      label: const Text('استراحة 5 د'),
                                     ),
                                 ],
                               ),
