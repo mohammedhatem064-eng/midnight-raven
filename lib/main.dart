@@ -565,10 +565,19 @@ class _RavenPetState extends State<RavenPet> with TickerProviderStateMixin {
         _focusPaused = false;
         _focusDeadline = DateTime.now().add(_focusRemaining);
       } else {
-        _focusRemaining =
+        final remaining =
             _focusDeadline?.difference(DateTime.now()) ?? _focusRemaining;
-        _focusPaused = true;
-        _focusDeadline = null;
+        if (remaining <= Duration.zero) {
+          _focusMode = false;
+          _focusPaused = false;
+          _focusRemaining = Duration.zero;
+          _focusDeadline = null;
+          _focusCompleted = true;
+        } else {
+          _focusRemaining = remaining;
+          _focusPaused = true;
+          _focusDeadline = null;
+        }
       }
     });
   }
